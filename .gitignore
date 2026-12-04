@@ -1,0 +1,10 @@
+node_modules/
+.expo/
+.npm-cache/
+.medcare/
+dist/
+.checks/
+android/
+ios/
+.env.local
+*.log

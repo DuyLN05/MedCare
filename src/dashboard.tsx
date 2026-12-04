@@ -1,0 +1,351 @@
+import { Image, View, useWindowDimensions } from "react-native";
+import {
+  ArrowRight,
+  Camera,
+  ChevronRight,
+  MapPin,
+  Pill,
+  UsersRound,
+} from "lucide-react-native";
+import {
+  Appointment,
+  dayLong,
+  Doctor,
+  doctors,
+  getDoctor,
+  isUpcoming,
+  Member,
+  Page,
+} from "./model";
+import {
+  Avatar,
+  Badge,
+  Button,
+  C,
+  DoctorCard,
+  IconBox,
+  Section,
+  specialties,
+  T,
+  Tap,
+  panel,
+  row,
+} from "./ui";
+import { VaultAction } from "./vault";
+type Props = {
+  appointments: Appointment[];
+  members: Member[];
+  favorites: string[];
+  toggle: (id: string) => void;
+  book: (d: Doctor) => void;
+  detail: (a: Appointment) => void;
+  find: (specialty?: string) => void;
+  go: (p: Page) => void;
+  vault: (a: VaultAction) => void;
+  online: boolean;
+  refresh: () => void;
+};
+export function Dashboard(p: Props) {
+  const { width } = useWindowDimensions(),
+    mobile = width < 650,
+    split = width >= 1120;
+  const next = p.appointments.find(isUpcoming),
+    doc = next ? getDoctor(next.doctor) : null;
+  const heroHeight = mobile ? 198 : 213;
+  const shortcuts = [
+    {
+      label: "Lưu kết quả xét nghiệm",
+      hint: "Thêm ảnh vào sổ y bạ",
+      icon: Camera,
+      bg: "#E6F5F0",
+      color: "#258B73",
+      act: () => p.vault("camera"),
+    },
+    {
+      label: "Đơn thuốc điện tử",
+      hint: "Xem đơn thuốc đã lưu",
+      icon: Pill,
+      bg: "#F0EBFD",
+      color: "#8460C0",
+      act: () => p.vault("rx"),
+    },
+    {
+      label: "Hồ sơ gia đình",
+      hint: p.members.length + " thành viên",
+      icon: UsersRound,
+      bg: "#FFF1DF",
+      color: "#B77E31",
+      act: () => p.go("family"),
+    },
+  ];
+  const upcoming = (
+    <View style={[panel, { padding: 17, gap: 13 }]}>
+      <View style={[row, { gap: 8 }]}>
+        <View
+          style={{
+            width: 4,
+            height: 16,
+            borderRadius: 3,
+            backgroundColor: C.blue,
+          }}
+        />
+        <T bold={700} size={17}>
+          Lịch hẹn sắp tới
+        </T>
+      </View>
+      {next && doc ? (
+        <>
+          <View
+            style={[
+              row,
+              {
+                padding: 10,
+                gap: 11,
+                backgroundColor: "#F0F5FF",
+                borderRadius: 11,
+              },
+            ]}
+          >
+            <View
+              style={{
+                alignItems: "center",
+                backgroundColor: "white",
+                borderRadius: 8,
+                minWidth: 44,
+                paddingVertical: 3,
+                borderWidth: 1,
+                borderColor: "#DCE7FF",
+              }}
+            >
+              <T color={C.blue} bold={700} size={10}>
+                TH {Number(next.date.slice(5, 7))}
+              </T>
+              <T color={C.deep} bold={700} size={19} style={{ lineHeight: 23 }}>
+                {next.date.slice(-2)}
+              </T>
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T bold={700} size={13}>
+                {dayLong(next.date).split(",")[0]} · {next.time}
+              </T>
+              <Badge label="Đã xác nhận" dot />
+            </View>
+          </View>
+          <View style={[row, { gap: 9 }]}>
+            <Avatar doctor={doc} size={40} />
+            <View style={{ flex: 1 }}>
+              <T size={13} bold={700}>
+                {doc.title}. {doc.name}
+              </T>
+              <T size={12} color={C.muted}>
+                {doc.specialty}
+              </T>
+            </View>
+          </View>
+          <View style={[row, { gap: 6 }]}>
+            <MapPin size={14} color={C.light} />
+            <T size={12} color={C.muted} style={{ flexShrink: 1 }}>
+              {doc.clinic}
+            </T>
+          </View>
+          <Button
+            variant="outline"
+            label="Xem chi tiết lịch hẹn"
+            onPress={() => p.detail(next)}
+            style={{ alignSelf: "stretch", paddingVertical: 7, minHeight: 33 }}
+          />
+        </>
+      ) : (
+        <>
+          <T size={13} color={C.muted}>
+            {p.online
+              ? "Bạn chưa có lịch khám sắp tới."
+              : "Kết nối máy chủ để cập nhật lịch khám."}
+          </T>
+          <Button
+            variant="soft"
+            label={p.online ? "Tìm bác sĩ" : "Kết nối lại"}
+            onPress={() => (p.online ? p.find() : p.refresh())}
+          />
+        </>
+      )}
+    </View>
+  );
+  const quick = (
+    <View style={[panel, { padding: 17, gap: 15 }]}>
+      <T size={17} bold={700}>
+        Truy cập nhanh
+      </T>
+      {shortcuts.map((s, i) => (
+        <Tap
+          key={s.label}
+          onPress={s.act}
+          style={[
+            row,
+            {
+              gap: 10,
+              borderTopWidth: i ? 1 : 0,
+              borderColor: "#ECF0F5",
+              paddingTop: i ? 11 : 0,
+            },
+          ]}
+        >
+          <IconBox icon={s.icon} size={38} tint={s.color} bg={s.bg} />
+          <View style={{ flex: 1, gap: 1 }}>
+            <T size={13} bold={500}>
+              {s.label}
+            </T>
+            <T size={11} color={C.muted}>
+              {s.hint}
+            </T>
+          </View>
+          <ChevronRight size={15} color={C.light} />
+        </Tap>
+      ))}
+    </View>
+  );
+  return (
+    <View style={{ gap: mobile ? 20 : 24 }}>
+      <View
+        style={{
+          height: heroHeight,
+          borderRadius: 17,
+          overflow: "hidden",
+          backgroundColor: "#1646CE",
+          justifyContent: "center",
+        }}
+      >
+        <Image
+          accessibilityIgnoresInvertColors
+          source={
+            mobile
+              ? require("../assets/booking-mobile.jpg")
+              : require("../assets/booking-banner.jpg")
+          }
+          resizeMode="stretch"
+          style={{
+            position: "absolute",
+            left: 0,
+            top: 0,
+            width: "100%",
+            height: "100%",
+          }}
+        />
+        <View
+          style={{
+            alignItems: "flex-start",
+            paddingHorizontal: mobile ? 18 : 30,
+            gap: mobile ? 7 : 8,
+            width: "61%",
+          }}
+        >
+          <T
+            size={mobile ? 21 : 29}
+            bold={700}
+            color="white"
+            style={{ lineHeight: mobile ? 28 : 36, letterSpacing: -0.8 }}
+          >
+            Đặt lịch khám,{mobile ? "\n" : " "}an tâm mỗi ngày
+          </T>
+          <T size={mobile ? 12 : 14} color="#E0EBFF" style={{ maxWidth: 390 }}>
+            Kết nối với bác sĩ chuyên khoa và chọn khung giờ phù hợp cho bạn.
+          </T>
+          <Button
+            variant="white"
+            icon={ArrowRight}
+            label="Đặt lịch ngay"
+            onPress={() => p.find()}
+            style={{
+              marginTop: 5,
+              minHeight: 36,
+              paddingVertical: 8,
+              paddingHorizontal: 15,
+            }}
+          />
+        </View>
+      </View>
+      <View
+        style={{
+          flexDirection: split ? "row" : "column",
+          alignItems: "stretch",
+          gap: split ? 22 : 20,
+        }}
+      >
+        <View style={{ flex: split ? 1 : undefined, minWidth: 0, gap: 23 }}>
+          <View>
+            <Section
+              title="Khám theo chuyên khoa"
+              action="Xem tất cả"
+              onPress={() => p.find()}
+            />
+            <View
+              style={{
+                flexDirection: "row",
+                flexWrap: mobile ? "wrap" : "nowrap",
+                gap: 8,
+              }}
+            >
+              {specialties.map((s) => (
+                <Tap
+                  key={s.name}
+                  onPress={() => p.find(s.name)}
+                  style={[
+                    panel,
+                    {
+                      flex: mobile ? undefined : 1,
+                      width: mobile ? "31.6%" : undefined,
+                      minWidth: 0,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 9,
+                      paddingVertical: 13,
+                      paddingHorizontal: 2,
+                      borderRadius: 12,
+                    },
+                  ]}
+                >
+                  <IconBox icon={s.icon} tint={s.color} bg={s.bg} size={42} />
+                  <T
+                    size={mobile ? 11 : 11.5}
+                    bold={500}
+                    style={{ textAlign: "center" }}
+                  >
+                    {s.name}
+                  </T>
+                </Tap>
+              ))}
+            </View>
+          </View>
+          {!split && upcoming}
+          <View>
+            <Section
+              title="Bác sĩ nổi bật"
+              action="Xem tất cả"
+              onPress={() => p.find()}
+            />
+            <View style={{ flexDirection: mobile ? "column" : "row", gap: 12 }}>
+              {doctors.slice(0, width >= 1400 ? 3 : 2).map((d) => (
+                <DoctorCard
+                  key={d.id}
+                  doctor={d}
+                  favorite={p.favorites.includes(d.id)}
+                  toggle={() => p.toggle(d.id)}
+                  book={() => p.book(d)}
+                />
+              ))}
+            </View>
+          </View>
+        </View>
+        <View
+          style={{
+            width: split ? (width >= 1400 ? 302 : 270) : "100%",
+            gap: 16,
+          }}
+        >
+          {split && upcoming}
+          {quick}
+        </View>
+      </View>
+    </View>
+  );
+}

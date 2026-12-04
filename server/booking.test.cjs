@@ -1,0 +1,108 @@
+const test = require("node:test"),
+  assert = require("node:assert/strict"),
+  http = require("node:http"),
+  { randomBytes } = require("node:crypto");
+const { createApi, dateKey } = require("./api.cjs");
+test("Shared slots, private appointments, retries and cancellation", async (t) => {
+  const api = createApi(":memory:"),
+    server = http.createServer(api.handler);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    api.close();
+  });
+  const a = randomBytes(32).toString("hex"),
+    b = randomBytes(32).toString("hex");
+  const call = (token, path, method = "GET", data) =>
+    fetch("http://127.0.0.1:" + server.address().port + "/api/" + path, {
+      method,
+      headers: {
+        authorization: "Bearer " + token,
+        "content-type": "application/json",
+      },
+      body: data ? JSON.stringify(data) : undefined,
+    });
+  for (const token of [a, b])
+    assert.equal((await call(token, "session", "POST")).status, 200);
+  await t.test("invalid sessions and invalid dates rejected", async () => {
+    assert.equal((await call("bad", "appointments")).status, 401);
+    assert.equal(
+      (await call(a, "slots?doctor=chau&date=2000-01-01")).status,
+      400,
+    );
+  });
+  const date = dateKey(3),
+    body = {
+      date,
+      doctor: "anh",
+      time: "08:30",
+      member: "self",
+      request: "request-first",
+    };
+  const responses = await Promise.all([
+    call(a, "appointments", "POST", body),
+    call(b, "appointments", "POST", body),
+  ]);
+  assert.deepEqual(responses.map((r) => r.status).sort(), [201, 409]);
+  const owner = responses[0].status === 201 ? a : b,
+    other = owner === a ? b : a;
+  const list = await (await call(owner, "appointments")).json(),
+    booked = list.find((row) => row.doctor === "anh");
+  await t.test(
+    "same request is idempotent and a member cannot double-book",
+    async () => {
+      assert.equal(
+        (await call(owner, "appointments", "POST", body)).status,
+        200,
+      );
+      assert.equal(
+        (
+          await call(owner, "appointments", "POST", {
+            ...body,
+            doctor: "nam",
+            request: "another-request",
+          })
+        ).status,
+        409,
+      );
+      assert.equal(
+        (await (await call(owner, "appointments")).json()).length,
+        list.length,
+      );
+    },
+  );
+  await t.test(
+    "availability reflects cancellation and sessions isolate records",
+    async () => {
+      const available = async () =>
+        (
+          await (await call(other, "slots?doctor=anh&date=" + date)).json()
+        ).find((s) => s.time === "08:30").available;
+      assert.equal(await available(), false);
+      assert.equal(
+        (await (await call(other, "appointments")).json()).some(
+          (r) => r.id === booked.id,
+        ),
+        false,
+      );
+      assert.equal(
+        (await call(other, "appointments/" + booked.id, "DELETE")).status,
+        404,
+      );
+      assert.equal(
+        (await call(owner, "appointments/" + booked.id, "DELETE")).status,
+        200,
+      );
+      assert.equal(await available(), true);
+      assert.equal(
+        (
+          await call(other, "appointments", "POST", {
+            ...body,
+            request: "request-after-cancel",
+          })
+        ).status,
+        201,
+      );
+    },
+  );
+});

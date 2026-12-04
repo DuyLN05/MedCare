@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "MedCare",
+    "slug": "medcare",
+    "version": "1.0.0",
+    "scheme": "medcare",
+    "orientation": "default",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "vn.medcare.student"
+    },
+    "android": {
+      "package": "vn.medcare.student",
+      "allowBackup": false
+    },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/icon.png"
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Cho phép MedCare nhập ảnh kết quả khám vào sổ y bạ.",
+          "cameraPermission": "Cho phép MedCare chụp ảnh kết quả xét nghiệm.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Mở khóa sổ y bạ MedCare bằng Face ID."
+        }
+      ],
+      "expo-secure-store",
+      "expo-sqlite",
+      "expo-font"
+    ]
+  }
+}

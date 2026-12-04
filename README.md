@@ -1,0 +1,87 @@
+# MedCare — Doctor Booking & Health Record
+
+Đồ án **Đề tài 08 · Đặt lịch khám bệnh và sổ y bạ điện tử**, môn *Xây dựng ứng dụng trên thiết bị di động*. Ứng dụng dùng Expo SDK 58, React Native và TypeScript, có giao diện tiếng Việt cho Android, iOS và web.
+
+## Chạy trên điện thoại
+
+Cài Node.js từ 22.13 trở lên. Mở terminal trong thư mục chứa `package.json`.
+
+```sh
+npm ci
+npm start
+```
+
+Kết nối máy tính và điện thoại vào cùng mạng Wi-Fi. Mở mã QR của Expo bằng Expo Go tương thích SDK 58. Khi chạy bằng Metro, API đặt lịch dùng chung địa chỉ và cổng với Expo. Máy tính cần cho phép điện thoại truy cập cổng đó.
+
+Để kiểm tra toàn bộ tính năng native, bật khóa màn hình và đăng ký vân tay hoặc khuôn mặt trên thiết bị. Trên Android có Android SDK và máy đã bật USB debugging, chạy `npm run android -- --device`. Trên macOS có Xcode, chạy `npm run ios -- --device` để cài bản phát triển lên iPhone. Face ID trên iOS cần bản phát triển có quyền Face ID. [Tài liệu Expo LocalAuthentication](https://docs.expo.dev/versions/latest/sdk/local-authentication/)
+
+## Chạy trên máy tính
+
+```sh
+npm run dev
+```
+
+Mở [MedCare trên cổng 8443](http://localhost:8443). Bản này có đầy đủ luồng tìm bác sĩ, đặt lịch và quản lý hồ sơ. Trình duyệt dùng mã PIN 6 số do người dùng tự tạo để mở sổ y bạ. Quyền chụp ảnh trực tiếp được xử lý trong ứng dụng điện thoại.
+
+## Trình diễn bốn chức năng bắt buộc
+
+| Chức năng | Thao tác |
+| --- | --- |
+| Tìm bác sĩ | Mở **Tìm bác sĩ**, nhập tên có dấu hoặc không dấu, chọn chuyên khoa và mức đánh giá. Chạm trái tim để lưu bác sĩ. |
+| Đặt lịch còn trống | Chọn **Đặt lịch**, chọn người khám, ngày, giờ và xác nhận. Mở **Lịch hẹn** để xem chi tiết hoặc hủy. Máy chủ kiểm tra lại khung giờ khi xác nhận và trả giờ trống sau khi hủy. |
+| Quản lý đơn thuốc gia đình | Thêm thành viên trong **Hồ sơ gia đình**. Vào **Sổ y bạ điện tử → Thêm hồ sơ → Đơn thuốc**, chọn người sở hữu rồi nhập tên thuốc và cách dùng theo đơn. Có thể sửa, xóa, đính kèm ảnh và lọc theo người hoặc loại hồ sơ. |
+| Bệnh án ngoại tuyến | Mở khóa sổ, tạo **Bệnh án** hoặc **Xét nghiệm**. Trên điện thoại, bấm **Chụp ảnh**, cấp quyền camera, chụp và lưu. Ngắt mạng rồi mở lại hồ sơ để xem nội dung và ảnh. |
+
+Các lịch hẹn dùng múi giờ Việt Nam. Việc xác nhận và hủy lịch cần kết nối máy chủ để đồng bộ khung giờ giữa các thiết bị. Dữ liệu bác sĩ, đánh giá, tên cơ sở, hồ sơ và lịch hẹn khởi tạo đều phục vụ trình diễn. Để thử tranh chấp lịch, dùng hai thiết bị hoặc hai hồ sơ trình duyệt cùng kết nối một máy chủ.
+
+## Chạy bản web ngoại tuyến
+
+```sh
+npm run build:web
+npm run api
+```
+
+Mở [bản web đã đóng gói](http://localhost:3001) một lần khi có mạng để service worker lưu giao diện, phông chữ và ảnh minh họa. Tạo PIN, lưu một hồ sơ có ảnh, bật chế độ Offline trong công cụ phát triển của trình duyệt rồi tải lại trang. Mở khóa bằng cùng mã PIN để xem hoặc sửa hồ sơ. Service worker và bảo mật Web Crypto cần localhost hoặc HTTPS.
+
+Bản điện thoại đã cài với JavaScript đóng gói sẵn có thể khởi động ngoại tuyến. Khi chạy phát triển qua Metro, giữ kết nối đến khi ứng dụng tải xong mã nguồn.
+
+## Dữ liệu và bảo mật
+
+- **Máy chủ đặt lịch** dùng Node.js và SQLite. Ràng buộc duy nhất trên lịch đang hiệu lực ngăn trùng bác sĩ hoặc trùng người khám trong cùng khung giờ. Mỗi yêu cầu đặt có mã riêng để có thể thử lại khi kết nối gián đoạn.
+- **Phiên bệnh nhân** gắn với từng bản cài hoặc hồ sơ trình duyệt. API chỉ trả lịch của phiên đó. Bản đồ án dùng phiên thiết bị và chưa có tài khoản đăng nhập liên thiết bị.
+- **Điện thoại** lưu dữ liệu trong SQLite, mã hóa AES-256-GCM bằng `expo-crypto`. Khóa mã hóa nằm trong `expo-secure-store`. `expo-local-authentication` xác thực trước khi mở hồ sơ. Tệp ảnh lấy từ `expo-image-picker` được đưa vào nội dung mã hóa. [Tài liệu Expo ImagePicker](https://docs.expo.dev/versions/latest/sdk/imagepicker/)
+- **Trình duyệt** lưu sổ y bạ mã hóa trong IndexedDB. Khóa được dẫn xuất từ PIN bằng PBKDF2-SHA256 với salt ngẫu nhiên. Mỗi lần lưu dùng IV mới cho AES-GCM. Gia đình, lịch hẹn và mục yêu thích dùng kho dữ liệu giao diện riêng.
+- Sổ tự khóa khi rời mục hoặc đưa ứng dụng xuống nền. Khi quên PIN web, dữ liệu sổ đã mã hóa không thể khôi phục từ máy chủ. Xóa dữ liệu ứng dụng hoặc trình duyệt sẽ làm mất sổ cục bộ.
+
+## Cấu hình máy chủ cho bản cài độc lập
+
+Chạy `npm run api` trên máy chủ Node. Cổng mặc định là 3001, có thể đổi bằng biến `PORT`. SQLite nằm trong `.medcare/booking.sqlite`. Biến `MEDCARE_DATA_DIR` cho phép chọn thư mục dữ liệu khác.
+
+Trước khi tạo bản cài điện thoại, đặt `EXPO_PUBLIC_API_URL` trong `.env.local` thành URL HTTPS của máy chủ, ví dụ `https://medcare.example.edu`. Ứng dụng tự thêm đường dẫn `/api`. Bản web đóng gói gọi API cùng nguồn khi được phục vụ bằng `npm run api`.
+
+## Kiểm tra mã nguồn
+
+```sh
+npm run typecheck
+npm test
+npm run build:web
+```
+
+Các kiểm thử API dùng SQLite trong bộ nhớ, bao gồm hai phiên đặt cùng khung giờ, đặt trùng người khám, gửi lại yêu cầu, cách ly lịch giữa các phiên và hủy lịch để trả giờ trống.
+
+| Tệp hoặc thư mục | Nội dung |
+| --- | --- |
+| `App.tsx`, `src/dashboard.tsx` | Điều hướng, tổng quan, tìm kiếm và bộ lọc |
+| `src/booking.tsx`, `server/` | Chọn giờ, xác nhận, hủy và API đặt lịch |
+| `src/family.tsx`, `src/vault.tsx` | Thành viên, xác thực, chụp ảnh và quản lý hồ sơ |
+| `src/local.ts`, `src/local.web.ts` | Mã hóa, lưu trữ native và lưu trữ web |
+| `shared/catalog.json`, `assets/` | Danh mục minh họa, chân dung và ảnh bìa |
+
+<details>
+<summary>Ảnh minh họa giao diện</summary>
+
+Bộ hình được tạo bằng ImageGen tích hợp. Ảnh bìa nằm ở `assets/booking-banner.jpg` và `assets/booking-mobile.jpg`. Bốn chân dung nằm ở `assets/doctor-1.jpg` đến `assets/doctor-4.jpg`.
+
+Hai mô tả hình ảnh dùng để tạo bộ minh họa là “A wide cobalt blue medical banner with a tactile 3D ivory clinical clipboard, navy stethoscope, blue cross and capsule, with quiet space for text on the left” và “A two-by-two contact sheet of four distinct Vietnamese physicians in white coats, centered realistic studio portraits on soft pastel backgrounds”.
+
+</details>
