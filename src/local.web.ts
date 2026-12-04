@@ -1,4 +1,4 @@
-import { demoRecords, HealthRecord } from "./model";
+import { demoRecords, HealthRecord, readVaultData, VaultData } from "./model";
 let opening: Promise<IDBDatabase> | undefined;
 function storage() {
   return (opening ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -66,10 +66,10 @@ export async function openVault(pin: string, recordsKey: string) {
     false,
     ["encrypt", "decrypt"],
   );
-  let records: HealthRecord[];
+  let content: VaultData;
   if (data) {
     try {
-      records = JSON.parse(
+      content = readVaultData(JSON.parse(
         new TextDecoder().decode(
           await crypto.subtle.decrypt(
             { name: "AES-GCM", iv: unhex(data.iv) },
@@ -79,18 +79,18 @@ export async function openVault(pin: string, recordsKey: string) {
               : unhex(data.cipher),
           ),
         ),
-      );
+      ));
     } catch {
       throw new Error("Mã PIN chưa đúng hoặc dữ liệu không đọc được.");
     }
-  } else records = recordsKey === "records" ? demoRecords() : [];
-  async function save(list: HealthRecord[]) {
+  } else content = readVaultData(recordsKey === "records" ? demoRecords() : []);
+  async function save(list: HealthRecord[], importedVisits = content.importedVisits) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const cipher = new Uint8Array(
       await crypto.subtle.encrypt(
         { name: "AES-GCM", iv },
         key,
-        new TextEncoder().encode(JSON.stringify(list)),
+        new TextEncoder().encode(JSON.stringify({records:list, importedVisits})),
       ),
     );
     const next = JSON.stringify({
@@ -118,7 +118,8 @@ export async function openVault(pin: string, recordsKey: string) {
       tx.onerror = () => reject(tx.error);
     });
     previous = next;
+    content.importedVisits = importedVisits;
   }
-  if (previous === null) await save(records);
-  return { records, save };
+  if (previous === null) await save(content.records);
+  return { records:content.records, get importedVisits() { return content.importedVisits; }, save };
 }

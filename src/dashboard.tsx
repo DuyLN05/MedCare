@@ -1,3 +1,4 @@
+import {useDirectory} from "./directory";
 import { Image, View, useWindowDimensions } from "react-native";
 import {
   ArrowRight,
@@ -11,9 +12,10 @@ import {
   Appointment,
   dayLong,
   Doctor,
-  doctors,
-  getDoctor,
+
+
   isUpcoming,
+  appointmentLabel,
   Member,
   Page,
 } from "./model";
@@ -47,6 +49,7 @@ type Props = {
   refresh: () => void;
 };
 export function Dashboard(p: Props) {
+  const {doctors,getDoctor} = useDirectory();
   const { large } = useReading();
   const { width, fontScale } = useWindowDimensions(),
     mobile = width < 650,
@@ -131,7 +134,7 @@ export function Dashboard(p: Props) {
               <T bold={700} size={13}>
                 {dayLong(next.date).split(",")[0]} · {next.time}
               </T>
-              <Badge label="Đã xác nhận" dot />
+              <Badge label={appointmentLabel(next)} dot />
             </View>
           </View>
           <View style={[row, { gap: 9 }]}>
@@ -297,15 +300,14 @@ export function Dashboard(p: Props) {
                     panel,
                     {
                       flexGrow: 1,
-                      flexBasis: mobile ? "46%" : large ? "28%" : "14%",
-                      flexDirection:
-                        mobile && fontScale <= 1.3 ? "row" : "column",
+                      flexBasis: mobile ? (textFirst || width < 360 ? "100%" : "46%") : "30%",
+                      flexDirection: "row",
                       minWidth: 0,
                       alignItems: "center",
-                      justifyContent: "center",
+                      justifyContent: "flex-start",
                       gap: 9,
                       paddingVertical: 13,
-                      paddingHorizontal: 7,
+                      paddingHorizontal: 12,
                       borderRadius: 12,
                     },
                   ]}
@@ -314,7 +316,7 @@ export function Dashboard(p: Props) {
                   <T
                     size={13}
                     bold={500}
-                    style={{ textAlign: "center", flexShrink: 1 }}
+                    style={{ textAlign: "left", flex: 1 }}
                   >
                     {s.name}
                   </T>

@@ -1,9 +1,11 @@
+import {useDirectory} from "./directory";
 import { useEffect, useRef, useState } from "react";
-import { AppState, Image, Platform, View } from "react-native";
+import { AppState, Image, Platform, ScrollView, View } from "react-native";
 import * as Picker from "expo-image-picker";
 import { removePickerCopy } from "./photo";
 import {
   Camera,
+  ChevronDown,
   ChevronRight,
   ClipboardList,
   FileText,
@@ -21,7 +23,7 @@ import {useApi} from "./api";
 import { scoped, useAccount } from "./session";
 import { authenticate, openVault, vaultExists } from "./local";
 import {
-  Appointment, VisitResult,getDoctor,dayText,
+  Appointment, VisitResult,dayText, Doctor, hospitalName,
   HealthRecord,
   ident,
   keyOfDay,
@@ -41,6 +43,7 @@ import {
   Tap,
   panel,
   row,
+  specialties,
 } from "./ui";
 const kinds: RecordKind[] = ["Đơn thuốc", "Xét nghiệm", "Bệnh án"];
 const colors = {
@@ -54,6 +57,49 @@ const icons = {
   "Bệnh án": ClipboardList,
 };
 export type VaultAction = "all" | "rx" | "camera";
+const providerLabel = (d: Doctor) => d.title + ". " + d.name + " · " + d.clinic;
+
+function ProviderFields({record,onChange}:{record:HealthRecord;onChange:(clinic:string,specialty:string,doctorId?:string)=>void}) {
+  const {doctors} = useDirectory();
+  const [open,setOpen] = useState<"specialty" | "doctor" | null>(null);
+  const doctor = doctors.find(d => d.id === record.doctorId || record.clinic.startsWith(d.title + ". " + d.name + " · "));
+  const specialty = doctor?.specialty ?? record.specialty ?? "";
+  function choose(name:string, selected?:Doctor) {
+    onChange(selected ? providerLabel(selected) : hospitalName, name, selected?.id);
+    setOpen(null);
+  }
+  function selector(field:"specialty"|"doctor",label:string,value:string,options:React.ReactNode,disabled=false) {
+    const expanded = open === field;
+    return <View style={{gap:6}}>
+      <T bold={500}>{label}</T>
+      <View style={[panel,{overflow:"hidden"}]}>
+      <Tap label={label + ", " + value} disabled={disabled} onPress={()=>setOpen(expanded ? null : field)}
+        style={[row,{paddingHorizontal:12,gap:8}]}>
+        <T style={{flex:1}} color={disabled ? C.muted : C.deep}>{value}</T>
+        <ChevronDown size={18} color={C.muted} style={{transform:[{rotate:expanded?"180deg":"0deg"}]}}/>
+      </Tap>
+      {expanded && <ScrollView nestedScrollEnabled persistentScrollbar keyboardShouldPersistTaps="handled"
+        style={{maxHeight:154,borderTopWidth:1,borderColor:C.border}}
+        contentContainerStyle={{padding:6,gap:4}}>
+        {options}
+      </ScrollView>}
+      </View>
+    </View>;
+  }
+  return <View style={{gap:10}}>
+    <T bold={500}>{hospitalName}</T>
+    {!!record.clinic && record.clinic !== hospitalName && record.clinic !== (doctor && providerLabel(doctor)) &&
+      <T color={C.muted}>Thông tin đã lưu: {record.clinic}</T>}
+    {selector("specialty","Chuyên khoa",specialty || "Chọn chuyên khoa",
+      specialties.map(({name})=><Chip key={name} label={name} selected={name===specialty}
+        onPress={()=>name===specialty ? setOpen(null) : choose(name)}/>))}
+    {selector("doctor","Bác sĩ",doctor ? doctor.title+". "+doctor.name : specialty ? "Chọn bác sĩ" : "Chọn chuyên khoa trước",<>
+      {doctors.filter(d=>d.specialty===specialty).map(d=><Chip key={d.id} label={d.title+". "+d.name}
+        selected={doctor?.id===d.id} onPress={()=>choose(specialty,d)}/>)}
+      {doctor && <Button variant="outline" label="Bỏ chọn bác sĩ" onPress={()=>choose(specialty)}/>}
+    </>,!specialty)}
+  </View>;
+}
 export function Vault({
   members,
   action,completed,focusId,
@@ -62,6 +108,7 @@ export function Vault({
   action: VaultAction;
   completed: Appointment[];focusId:string|null;
 }) {
+  const {getDoctor} = useDirectory();
   const api=useApi();
   const [receiveError,setReceiveError]=useState("");
   const { session: account } = useAccount();
@@ -135,7 +182,7 @@ export function Vault({
       kind: type,
       title: "",
       date: keyOfDay(),
-      clinic: "",
+      clinic: hospitalName,
       notes: "",
     });
   }
@@ -225,24 +272,70 @@ export function Vault({
       if (epoch === gen.current) setBusy(false);
     }
   }
-  async function receive(visit:Appointment) {
-    if(!session||operation.current)return;
-    const recordId="visit-"+visit.id,existing=records.find(r=>r.id===recordId);
-    if(existing){setFormError("");setDeleting(false);setSelected(existing);return}
-    const epoch=gen.current;operation.current=true;setBusy(true);setReceiveError("");
-    try{
-      const result=await api<VisitResult>("appointments/"+visit.id+"/result");
-      if(epoch!==gen.current)return;
-      const d=getDoctor(visit.doctor);
-      const record:HealthRecord={id:recordId,member:visit.member,patientName:visit.patientName,kind:"Bệnh án",title:"Kết quả khám "+d.specialty.toLowerCase(),date:visit.date,clinic:d.title+". "+d.name+" · "+d.clinic,notes:result.summary};
-      const next=[record,...records];
-      if(result.prescription && !records.some(r=>r.id==="rx-"+visit.id))next.splice(1,0,{...record,id:"rx-"+visit.id,kind:"Đơn thuốc",title:"Đơn thuốc "+d.specialty.toLowerCase(),notes:result.prescription});
-      await session.save(next);
-      if(epoch!==gen.current)return;
-      setRecords(next);setFormError("");setDeleting(false);setSelected(record);setKind("Tất cả");setMember("all");
-    }catch(e){if(epoch===gen.current)setReceiveError((e as Error).message)}
-    finally{if(epoch===gen.current){operation.current=false;setBusy(false)}}
-  }
+  const lastAttempt = useRef<{session: typeof session; visits: Appointment[]} | null>(null);
+  const openedFocus = useRef<string | null>(null);
+  useEffect(() => {
+    if (!session || busy || draft || selected || operation.current) return;
+    const imported = new Set(session.importedVisits);
+    const pending = completed.filter(visit => !imported.has(visit.id));
+    if (!pending.length) return;
+    if (lastAttempt.current?.session === session && lastAttempt.current.visits === completed) return;
+    lastAttempt.current = {session, visits: completed};
+    const epoch = gen.current;
+    operation.current = true;
+    setBusy(true);
+    setReceiveError("");
+    (async () => {
+      const additions: HealthRecord[] = [];
+      let failed = false;
+      try {
+        for (const visit of pending) {
+          if (epoch !== gen.current) return;
+          let result: VisitResult;
+          try {
+            result = await api<VisitResult>("appointments/" + visit.id + "/result");
+          } catch {
+            failed = true;
+            continue;
+          }
+          const doctor = getDoctor(visit.doctor);
+          const record: HealthRecord = {
+            id: "visit-" + visit.id, member: visit.member, patientName: visit.patientName,
+            kind: "Bệnh án", title: "Kết quả khám " + doctor.specialty.toLowerCase(),
+            date: visit.date, clinic: providerLabel(doctor), doctorId: doctor.id,
+            specialty: doctor.specialty, notes: result.summary,
+          };
+          additions.push(record);
+          if (result.prescription) additions.push({
+            ...record, id: "rx-" + visit.id, kind: "Đơn thuốc",
+            title: "Đơn thuốc " + doctor.specialty.toLowerCase(), notes: result.prescription,
+          });
+          imported.add(visit.id);
+        }
+        if (epoch !== gen.current) return;
+        if (additions.length) {
+          const next = [...additions, ...records];
+          await session.save(next, [...imported]);
+          if (epoch !== gen.current) return;
+          setRecords(next);
+        }
+        if (failed) setReceiveError("Chưa tải được một số kết quả khám. Sổ sẽ tự đồng bộ lại khi có kết nối.");
+      } catch (e) {
+        if (epoch === gen.current) setReceiveError((e as Error).message);
+      } finally {
+        if (epoch === gen.current) { operation.current = false; setBusy(false); }
+      }
+    })();
+  }, [api, busy, completed, draft, records, selected, session]);
+  useEffect(() => {
+    if (!focusId || !session || busy || openedFocus.current === focusId) return;
+    const record = records.find(r => r.id === "visit-" + focusId);
+    if (record) {
+      openedFocus.current = focusId;
+      setDeleting(false);
+      setSelected(record);
+    }
+  }, [focusId, session, busy, records]);
   async function persist(list: HealthRecord[]) {
     if (!session || operation.current) return;
     const epoch = gen.current;
@@ -360,7 +453,6 @@ export function Vault({
         />
       </View>
     );
-  const availableResults=completed.filter(a=>a.id===focusId||!records.some(r=>r.id==="visit-"+a.id));
   const filtered = records
     .filter(
       (r) =>
@@ -378,6 +470,7 @@ export function Vault({
       >
         <Button
           label="Thêm hồ sơ"
+          disabled={busy}
           icon={Plus}
           onPress={() => newRecord("Bệnh án")}
         />
@@ -388,7 +481,7 @@ export function Vault({
           onPress={lock}
         />
       </View>
-      {availableResults.length>0&&<View style={[panel,{padding:16,gap:10}]}><T bold={700} size={18}>Kết quả từ bác sĩ</T><Problem message={receiveError}/>{availableResults.map(a=><View key={a.id} style={{gap:6}}><T>{getDoctor(a.doctor).name} · {dayText(a.date,true)}</T><T size={13} color={C.muted}>{a.patientName||members.find(m=>m.id===a.member)?.name||"Người thân"} · {a.time}</T><Button disabled={busy} variant="soft" label={records.some(r=>r.id==="visit-"+a.id)?"Xem bản đã lưu":"Nhận và lưu kết quả"} onPress={()=>receive(a)}/></View>)}</View>}
+      <Problem message={receiveError}/>
       <View style={[panel, { padding: 16, gap: 12 }]}>
         <View style={[row, { gap: 7, flexWrap: "wrap" }]}>
           {["Tất cả", ...kinds].map((k) => (
@@ -468,6 +561,7 @@ export function Vault({
             {dayText(selected.date, true)}
           </T>
           {!!selected.clinic && <T>{selected.clinic}</T>}
+          {!!selected.specialty && <T>Chuyên khoa: {selected.specialty}</T>}
           {!!selected.notes && (
             <View
               style={{
@@ -578,12 +672,7 @@ export function Vault({
             maxLength={10}
             onChangeText={(date) => setDraft({ ...draft, date })}
           />
-          <Field
-            label="Bác sĩ hoặc cơ sở khám"
-            value={draft.clinic}
-            maxLength={140}
-            onChangeText={(clinic) => setDraft({ ...draft, clinic })}
-          />
+          <ProviderFields record={draft} onChange={(clinic,specialty,doctorId)=>setDraft({...draft,clinic,specialty,doctorId})}/>
           <Field
             label={
               draft.kind === "Đơn thuốc"

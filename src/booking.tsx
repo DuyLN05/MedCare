@@ -1,3 +1,4 @@
+import {useDirectory} from "./directory";
 import { useEffect, useState, useRef } from "react";
 import { View, ScrollView, ActivityIndicator } from "react-native";
 import {
@@ -7,9 +8,11 @@ import {
   Clock3,
   Hospital,
   MapPin,
+  Star,
   UserRound,
 } from "lucide-react-native";
 import { useApi } from "./api";
+import { AppointmentChat } from "./chat";
 import {
   Appointment,
   Doctor,
@@ -17,9 +20,10 @@ import {
   Slot,
   dayLong,
   dayText,
-  getDoctor,
+
   ident,
   isUpcoming,
+  appointmentLabel,
   keyOfDay,
 } from "./model";
 import {
@@ -29,6 +33,7 @@ import {
   C,
   Chip,
   Dialog,
+  Field,
   Problem,
   T,
   Tap,
@@ -52,7 +57,20 @@ export function AppointmentDetails({
   const [confirm, setConfirm] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const {getDoctor,refresh} = useDirectory();
+  const [stars,setStars] = useState(0), [comment,setComment] = useState("");
+  const reviewing = useRef(false);
+  async function submitReview() {
+    if (reviewing.current || !stars) return;
+    reviewing.current=true; setBusy(true); setError("");
+    try {
+      onChange(await api<Appointment[]>("appointments/"+item.id+"/review","PUT",{stars,comment}));
+      void refresh().catch(()=>{});
+    } catch(e) { setError((e as Error).message); }
+    finally { reviewing.current=false; setBusy(false); }
+  }
   const doctor = getDoctor(item.doctor);
+  const [chat,setChat] = useState(false);
   async function cancel() {
     if (busy) return;
     setBusy(true);
@@ -69,6 +87,7 @@ export function AppointmentDetails({
       setBusy(false);
     }
   }
+  if (chat && item.canChat) return <AppointmentChat key={item.id} id={item.id} role="patient" recipient={doctor.title+". "+doctor.name} close={()=>setChat(false)}/>;
   return (
     <Dialog
       title="Chi tiết lịch hẹn"
@@ -86,13 +105,7 @@ export function AppointmentDetails({
         </View>
       </View>
       <Badge
-        label={
-          item.status === "completed" ? "Đã khám" :item.status === "cancelled"
-            ? "Đã hủy"
-            : isUpcoming(item)
-              ? "Đã xác nhận"
-              : "Đã qua"
-        }
+        label={appointmentLabel(item)}
         dot
       />
       <Info
@@ -108,8 +121,22 @@ export function AppointmentDetails({
           item.patientName || "Thành viên gia đình"
         }
       />
+      {!!item.note && <View style={{gap:4}}><T bold={700}>Ghi chú khi đặt lịch</T><T>{item.note}</T></View>}
       <Problem message={error} />
+      {item.canChat ? <Button variant="outline" label="Nhắn tin với bác sĩ" onPress={()=>setChat(true)}/>
+        : <T size={13} color={C.muted}>Chat sẽ mở sau khi bác sĩ xác nhận đã khám xong lần đầu.</T>}
       {item.status==="completed"&&<Button label="Xem kết quả trong sổ y bạ" onPress={openResult}/>}
+      {item.status==="completed" && <View style={{gap:8}}>
+        <T bold={700}>{item.stars ? "Đánh giá của bạn" : "Đánh giá bác sĩ"}</T>
+        {item.stars ? <><T>{item.stars}/5 sao</T>{!!item.comment && <T>{item.comment}</T>}</> : <>
+          <View style={[row,{flexWrap:"wrap"}]}>{[1,2,3,4,5].map(n=>
+            <Tap key={n} label={n+" sao"} selected={n===stars} disabled={busy} onPress={()=>setStars(n)} style={{alignItems:"center"}}>
+              <Star size={28} color={n<=stars?"#A65D09":C.muted} fill={n<=stars?"#FFD166":"transparent"}/>
+            </Tap>)}</View>
+          <Field label="Nhận xét (không bắt buộc)" multiline maxLength={1000} editable={!busy} value={comment} onChangeText={setComment}/>
+          <Button label={busy?"Đang gửi…":"Gửi đánh giá"} disabled={!stars || busy} onPress={submitReview}/>
+        </>}
+      </View>}
       {isUpcoming(item) &&
         (confirm ? (
           <View style={{ gap: 10 }}>
@@ -171,6 +198,7 @@ export function Booking({
   const [date, setDate] = useState(keyOfDay()),
     [member, setMember] = useState("self"),
     [time, setTime] = useState(""),
+    [note, setNote] = useState(""),
     [slots, setSlots] = useState<Slot[]>([]),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true),
@@ -215,6 +243,7 @@ export function Booking({
         time,
         member,
         patientName:members.find(m=>m.id===member)?.name,
+        note:note.trim(),
         request: request.current.id,
       });
       onChange(list);
@@ -229,7 +258,7 @@ export function Booking({
   }
   return (
     <Dialog
-      title={done ? "Đã đặt lịch khám" : "Đặt lịch khám"}
+      title={done ? "Đã gửi yêu cầu đặt lịch" : "Đặt lịch khám"}
       onClose={() => {
         if (!busy) close();
       }}
@@ -238,7 +267,7 @@ export function Booking({
         <View style={{ alignItems: "center", gap: 14, padding: 12 }}>
           <CheckCircle2 size={48} color={C.green} />
           <T size={18} bold={700}>
-            Lịch hẹn đã được xác nhận
+            Chờ bác sĩ xác nhận
           </T>
           <T color={C.muted} style={{ textAlign: "center" }}>
             {members.find((m) => m.id === done.member)?.name} khám với {d.title}
@@ -264,6 +293,7 @@ export function Booking({
                 {d.specialty} · {d.years} năm kinh nghiệm
               </T>
               <Info icon={Hospital} text={d.clinic} />
+              {!!d.bio && <T size={13} color={C.muted}>{d.bio}</T>}
             </View>
           </View>
           <T bold={700}>Người khám</T>
@@ -360,6 +390,9 @@ export function Booking({
             </T>
           )}
           <Problem message={error} />
+          <Field label="Ghi chú (không bắt buộc)" placeholder="Nhập ghi chú cho bác sĩ…"
+            multiline maxLength={1000} editable={!busy} value={note} onChangeText={setNote}
+            style={{minHeight:80,textAlignVertical:"top"}}/>
           {error && !slots.length && !loading && (
             <Button
               variant="soft"
@@ -371,7 +404,7 @@ export function Booking({
             />
           )}
           <Button
-            label={busy ? "Đang xác nhận…" : "Xác nhận đặt lịch"}
+            label={busy ? "Đang gửi…" : "Gửi yêu cầu đặt lịch"}
             icon={Check}
             disabled={!time || busy || loading}
             onPress={book}

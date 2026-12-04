@@ -1,6 +1,8 @@
-import React, { useEffect, useRef, useState } from "react";
+import {DirectoryProvider,useDirectory} from "./src/directory";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Platform,
   ScrollView,
   StatusBar,
@@ -23,6 +25,7 @@ import {
   House,
   LayoutDashboard,
   Search,
+  SlidersHorizontal,
   ShieldCheck,
   Star,
   Stethoscope,
@@ -36,6 +39,7 @@ import { Dashboard } from "./src/dashboard";
 import { Booking, AppointmentDetails } from "./src/booking";
 import { Family } from "./src/family";
 import { Vault, VaultAction } from "./src/vault";
+import { FloatingChat } from "./src/chat";
 import { useApi } from "./src/api";
 import { AccountGate } from "./src/signin";
 import { useAccount, scoped } from "./src/session";
@@ -47,10 +51,11 @@ import {
   dayText,
   defaultMembers,
   Doctor,
-  doctors,
+
   folded,
-  getDoctor,
+
   isUpcoming,
+  appointmentLabel,
   keyOfDay,
   Member,
   Page,
@@ -113,10 +118,39 @@ const basePath = () =>
 function initialPage(): Page {
   return routes.find((r) => r.id === basePath())?.id ?? "home";
 }
+type AppointmentNotice = {
+  id: number | string;
+  doctor: string;
+  patientName: string;
+  date: string;
+  time: string;
+} & ({kind: "completed"} | {kind: "rescheduled"; previousDate: string; previousTime: string});
+
 function Shell() {
+  const {doctors,getDoctor} = useDirectory();
   const { session, signOut } = useAccount();
   const { large } = useReading();
   const api = useApi();
+  const [notice, setNotice] = useState<AppointmentNotice | null>(null);
+  const [noticeBusy,setNoticeBusy] = useState(false);
+  const [noticeError,setNoticeError] = useState("");
+  const noticeVersion = useRef(0);
+  const acknowledging = useRef(false);
+  async function acknowledgeNotice() {
+    if (!notice || acknowledging.current) return;
+    acknowledging.current = true;
+    noticeVersion.current++;
+    setNoticeBusy(true);
+    setNoticeError("");
+    try {
+      setNotice(await api<AppointmentNotice | null>("appointment-notices/" + notice.id, "DELETE"));
+    } catch {
+      setNoticeError("Chưa thể đánh dấu đã đọc. Vui lòng thử lại khi có mạng.");
+    } finally {
+      acknowledging.current = false;
+      setNoticeBusy(false);
+    }
+  }
   const initialMembers: Member[] =
     session.kind === "device"
       ? defaultMembers
@@ -133,7 +167,7 @@ function Shell() {
     [warning, setWarning] = useState("");
   const [booking, setBooking] = useState<Doctor | null>(null),
     [details, setDetails] = useState<Appointment | null>(null),
-    [overlay, setOverlay] = useState<"bell" | "profile" | "help" | null>(null);
+    [overlay, setOverlay] = useState<"bell" | "profile" | "help" | "filters" | null>(null);
   const [query, setQuery] = useState(""),
     [specialty, setSpecialty] = useState("Tất cả"),
     [rating, setRating] = useState(0),
@@ -143,6 +177,7 @@ function Shell() {
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null),
     syncId = useRef(0);
   function applyList(list: Appointment[]) {
+    syncId.current++;
     setAppointments(list);
     setOnline(true);
     writeKV(scoped(session, "appointments"), JSON.stringify(list)).catch(() =>
@@ -153,11 +188,31 @@ function Shell() {
     const run = ++syncId.current;
     try {
       const list = await api<Appointment[]>("session", "POST");
-      if (run === syncId.current) applyList(list);
+      if (run !== syncId.current) return;
+      applyList(list);
+      if (!acknowledging.current) {
+        const version = ++noticeVersion.current;
+        try {
+          const next = await api<AppointmentNotice | null>("appointment-notices");
+          if (version === noticeVersion.current) setNotice(next);
+        } catch {
+          if (version === noticeVersion.current) setWarning("Chưa tải được thông báo lịch khám. Hãy làm mới lịch hẹn để thử lại.");
+        }
+      }
     } catch {
       if (run === syncId.current) setOnline(false);
     }
   }
+  useEffect(() => {
+    if (!hydrated) return;
+    const timer = setInterval(() => {
+      if (AppState.currentState === "active" || (Platform.OS === "web" && !document.hidden)) void sync();
+    }, 30000);
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "active") void sync();
+    });
+    return () => { clearInterval(timer); subscription.remove(); };
+  }, [hydrated, api]);
   useEffect(() => {
     let mounted = true;
     (async () => {
@@ -182,6 +237,7 @@ function Shell() {
     return () => {
       mounted = false;
       syncId.current++;
+      noticeVersion.current++;
     };
   }, []);
   useEffect(() => {
@@ -298,6 +354,7 @@ function Shell() {
       </Tap>
     );
   }
+  const activeFilters = Number(specialty !== "Tất cả") + Number(rating > 0);
   const visibleDocs = doctors.filter((d) =>
     page === "favorites"
       ? favorites.includes(d.id)
@@ -307,12 +364,13 @@ function Shell() {
           folded(query),
         ),
   );
+  const completedVisits = useMemo(() => appointments.filter(a => a.status === "completed"), [appointments]);
   const visibleAppointments = appointments.filter((a) =>
     listTab === "Sắp tới"
       ? isUpcoming(a)
-      : listTab === "Đã khám" ? a.status==="completed" : listTab === "Đã hủy"
+      : listTab === "Đã từ chối" ? a.status==="declined" : listTab === "Đã khám" ? a.status==="completed" : listTab === "Đã hủy"
         ? a.status === "cancelled"
-        : a.status === "confirmed" && !isUpcoming(a),
+        : (a.status === "confirmed" || a.status === "pending") && !isUpcoming(a),
   );
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "white" }}>
@@ -463,6 +521,7 @@ function Shell() {
               </Tap>
             </View>
           </View>
+          <View style={{flex:1}}>
           <ScrollView
             ref={scroll}
             keyboardShouldPersistTaps="handled"
@@ -470,7 +529,7 @@ function Shell() {
             contentContainerStyle={{
               paddingHorizontal: small ? 16 : width < 1150 ? 23 : 30,
               paddingTop: small ? 20 : 24,
-              paddingBottom: 35,
+              paddingBottom: appointments.some(a=>a.canChat) ? 82 : 35,
               alignItems: "center",
             }}
           >
@@ -541,11 +600,13 @@ function Shell() {
               {(page === "doctors" || page === "favorites") && (
                 <>
                   {page === "doctors" && (
-                    <View style={[panel, { padding: 16, gap: 14 }]}>
+                    <View style={[panel, row, { padding: small ? 8 : 12, gap: 8 }]}>
                       <View
                         style={[
                           row,
                           {
+                            flex: 1,
+                            minWidth: 0,
                             backgroundColor: C.bg,
                             borderRadius: 9,
                             borderWidth: 1,
@@ -580,32 +641,9 @@ function Shell() {
                           </Tap>
                         )}
                       </View>
-                      <View style={[row, { flexWrap: "wrap", gap: 6 }]}>
-                        {["Tất cả", ...specialties.map((s) => s.name)].map(
-                          (s) => (
-                            <Chip
-                              key={s}
-                              selected={s === specialty}
-                              label={s}
-                              onPress={() => setSpecialty(s)}
-                            />
-                          ),
-                        )}
-                      </View>
-                      <View style={[row, { flexWrap: "wrap", gap: 7 }]}>
-                        <Star size={15} color="#DE9C28" />
-                        <T size={12} color={C.muted}>
-                          Đánh giá
-                        </T>
-                        {[0, 4.8, 4.9].map((n) => (
-                          <Chip
-                            key={n}
-                            label={n ? n.toFixed(1) + " trở lên" : "Mọi mức"}
-                            selected={rating === n}
-                            onPress={() => setRating(n)}
-                          />
-                        ))}
-                      </View>
+                      <Button icon={SlidersHorizontal} variant={activeFilters ? "soft" : "outline"}
+                        label={activeFilters ? "Lọc (" + activeFilters + ")" : "Lọc"}
+                        onPress={() => setOverlay("filters")} />
                     </View>
                   )}
                   <T size={14} bold={700}>
@@ -655,7 +693,7 @@ function Shell() {
               {page === "appointments" && (
                 <>
                   <View style={[row, { flexWrap: "wrap", gap: 7 }]}>
-                    {["Sắp tới", "Đã khám", "Đã qua", "Đã hủy"].map((t) => (
+                    {["Sắp tới", "Đã khám", "Đã qua", "Đã hủy", "Đã từ chối"].map((t) => (
                       <Chip
                         key={t}
                         label={t}
@@ -663,6 +701,7 @@ function Shell() {
                         onPress={() => setListTab(t)}
                       />
                     ))}
+                    {online && <Button variant="outline" label="Làm mới lịch hẹn" onPress={sync} />}
                   </View>
                   {!online && (
                     <View style={[panel, { padding: 14, gap: 8 }]}>
@@ -697,6 +736,7 @@ function Shell() {
                           <T size={13} color={C.blue} bold={500}>
                             {a.time} · {dayText(a.date, true)}
                           </T>
+                          <T size={12} color={C.muted}>{appointmentLabel(a)}</T>
                         </View>
                         <ChevronRight color={C.light} size={18} />
                       </Tap>
@@ -729,7 +769,7 @@ function Shell() {
               )}
               {page === "records" && (
                 <Vault
-                  completed={appointments.filter(a=>a.status==="completed")}
+                  completed={completedVisits}
                   focusId={resultId}
                   key={vaultAction}
                   members={members}
@@ -738,6 +778,8 @@ function Shell() {
               )}
             </View>
           </ScrollView>
+          <FloatingChat visits={appointments} role="patient"/>
+          </View>
           {!desktop && (
             <View
               style={[
@@ -804,12 +846,47 @@ function Shell() {
       )}
       {details && (
         <AppointmentDetails
-          item={details}
+          item={appointments.find(a => a.id === details.id) ?? details}
           openResult={()=>{setResultId(details.id);setDetails(null);setVaultAction("all");go("records")}}
           members={members}
           close={() => setDetails(null)}
           onChange={applyList}
         />
+      )}
+      {notice && !overlay && !booking && !details && (
+        <Dialog title={notice.kind === "completed" ? "Bác sĩ xác nhận đã khám xong" : "Bác sĩ đã đổi lịch khám"} onClose={() => {
+          if (noticeError && !noticeBusy) { setNotice(null); setNoticeError(""); }
+          else void acknowledgeNotice();
+        }}>
+          <T>{getDoctor(notice.doctor).title}. {getDoctor(notice.doctor).name} {notice.kind === "completed" ? "đã hoàn tất buổi khám cho" : "đã đổi lịch khám của"} {notice.patientName}.</T>
+          {notice.kind === "rescheduled" && <T color={C.muted}>Lịch cũ: {notice.previousTime} · {dayText(notice.previousDate,true)}</T>}
+          <T bold={700}>{notice.kind === "completed" ? "Buổi khám" : "Lịch mới"}: {notice.time} · {dayText(notice.date,true)}</T>
+          {notice.kind === "completed" && <T>Bạn có thể xem kết quả trong Sổ y bạ điện tử.</T>}
+          <Problem message={noticeError}/>
+          <Button label={noticeBusy ? "Đang lưu…" : "Đã đọc"} disabled={noticeBusy} onPress={acknowledgeNotice}/>
+        </Dialog>
+      )}
+      {overlay === "filters" && (
+        <Dialog title="Lọc bác sĩ" onClose={() => setOverlay(null)}>
+          <T bold={700}>Chuyên khoa</T>
+          <View style={[row, {flexWrap:"wrap",gap:6}]}>
+            {["Tất cả", ...specialties.map(s => s.name)].map(s =>
+              <Chip key={s} selected={s === specialty} label={s} onPress={() => setSpecialty(s)}/>
+            )}
+          </View>
+          <View style={[row,{gap:6}]}><Star size={16} color="#DE9C28"/><T bold={700}>Đánh giá</T></View>
+          <View style={[row, {flexWrap:"wrap",gap:6}]}>
+            {[0,4.8,4.9].map(n =>
+              <Chip key={n} label={n ? n.toFixed(1) + " trở lên" : "Mọi mức"}
+                selected={rating === n} onPress={() => setRating(n)}/>
+            )}
+          </View>
+          <View style={[row,{gap:8,flexWrap:"wrap"}]}>
+            <Button variant="outline" label="Xóa bộ lọc" disabled={!activeFilters}
+              onPress={() => {setSpecialty("Tất cả");setRating(0);}}/>
+            <Button label={"Xem " + visibleDocs.length + " bác sĩ"} onPress={() => setOverlay(null)}/>
+          </View>
+        </Dialog>
       )}
       {overlay === "bell" && (
         <Dialog title="Thông báo lịch khám" onClose={() => setOverlay(null)}>
@@ -933,7 +1010,7 @@ export default function App() {
     <SafeAreaProvider>
       <ReadingProvider>
         <AccountGate>
-          <Workspace />
+          <DirectoryProvider><Workspace /></DirectoryProvider>
         </AccountGate>
       </ReadingProvider>
     </SafeAreaProvider>

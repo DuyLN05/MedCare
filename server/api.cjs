@@ -2,6 +2,7 @@ const { DatabaseSync } = require("node:sqlite");
 const { randomUUID, createHash } = require("node:crypto");
 const { accounts } = require("./accounts.cjs");
 const {clinic}=require("./clinic.cjs");
+const {appointmentChat}=require("./chat.cjs");
 const doctors = require("../shared/catalog.json");
 
 const times = [
@@ -42,10 +43,15 @@ function createApi(filename) {
       id TEXT PRIMARY KEY, owner TEXT NOT NULL, doctor TEXT NOT NULL, date TEXT NOT NULL,
       time TEXT NOT NULL, member TEXT NOT NULL, status TEXT NOT NULL, request TEXT NOT NULL,
       UNIQUE(owner,request));
-    CREATE UNIQUE INDEX IF NOT EXISTS doctor_slot ON appointments(doctor,date,time) WHERE status='confirmed';
-    CREATE UNIQUE INDEX IF NOT EXISTS member_slot ON appointments(owner,member,date,time) WHERE status='confirmed';
+    BEGIN IMMEDIATE;
+    CREATE UNIQUE INDEX IF NOT EXISTS active_doctor_slot ON appointments(doctor,date,time) WHERE status IN ('pending','confirmed');
+    CREATE UNIQUE INDEX IF NOT EXISTS active_member_slot ON appointments(owner,member,date,time) WHERE status IN ('pending','confirmed');
+    DROP INDEX IF EXISTS doctor_slot;
+    DROP INDEX IF EXISTS member_slot;
+    COMMIT;
   `);
   const auth = accounts(db);
+  const chat = appointmentChat(db);
   const practice=clinic(db,{times,dateKey,validDate});
   const list=practice.list;
   const slots=(doctor,date)=>practice.hours(doctor,date).map(s=>({time:s.time,available:s.state==="open" && !s.past}));
@@ -77,6 +83,14 @@ function createApi(filename) {
         : createHash("sha256").update(token).digest("hex");
       if (!owner) return reply(401, { error: "Phiên đăng nhập đã kết thúc." });
       const doctorId=named?db.prepare("SELECT doctor FROM doctor_accounts WHERE account=?").get(owner)?.doctor:null;
+      if (url.pathname === "/api/doctor-ratings" && req.method === "GET")
+        return reply(200,db.prepare(`SELECT a.doctor AS id,COUNT(*) AS count,SUM(r.stars) AS total
+          FROM visit_reviews r JOIN appointments a ON a.id=r.appointment GROUP BY a.doctor`).all());
+      if (url.pathname === "/api/doctor-profiles" && req.method === "GET")
+        return reply(200,db.prepare("SELECT doctor AS id,name,title,years,bio,version FROM doctor_profiles").all());
+      const conversation = /^\/api\/appointments\/([a-zA-Z0-9-]+)\/messages$/.exec(url.pathname);
+      if (url.pathname === "/api/chat/unread") return await chat(req,url,null,owner,doctorId,reply);
+      if (conversation) return await chat(req,url,conversation[1],owner,doctorId,reply);
       if(url.pathname.startsWith("/api/doctor/"))return await practice.staff(req,url,doctorId,reply);
       if(doctorId)return reply(403,{error:"Hãy sử dụng không gian bác sĩ."});
       if (url.pathname === "/api/session" && req.method === "POST") {
@@ -93,7 +107,7 @@ function createApi(filename) {
             );
             if (slot)
               db.prepare(
-                "INSERT INTO appointments VALUES(?,?,?,?,?,?,'confirmed','demo')",
+                "INSERT INTO appointments VALUES(?,?,?,?,?,?,'pending','demo')",
               ).run(randomUUID(), owner, "chau", date, slot.time, "self");
           }
           db.exec("COMMIT");
@@ -109,6 +123,26 @@ function createApi(filename) {
       )
         return reply(401, { error: "Vui lòng kết nối lại." });
       const resultPath=/^\/api\/appointments\/([a-zA-Z0-9-]+)\/result$/.exec(url.pathname);
+      const reviewPath=/^\/api\/appointments\/([a-zA-Z0-9-]+)\/review$/.exec(url.pathname);
+      if (reviewPath && req.method==="PUT") return await practice.review(req,reviewPath[1],owner,reply);
+      const noticePath = /^\/api\/(?:reschedule-notices|appointment-notices)(?:\/(\d+))?$/.exec(url.pathname);
+      const combined = url.pathname.startsWith("/api/appointment-notices");
+      const completion = /^\/api\/appointment-notices\/completed-(\d+)$/.exec(url.pathname);
+      if (completion && req.method === "DELETE") {
+        db.prepare("DELETE FROM completion_notices WHERE owner=? AND id=?").run(owner, completion[1]);
+      }
+      if ((completion && req.method === "DELETE") || (noticePath && ((!noticePath[1] && req.method === "GET") || (noticePath[1] && req.method === "DELETE")))) {
+        if (noticePath?.[1]) db.prepare("DELETE FROM reschedule_notices WHERE owner=? AND id=?").run(owner,noticePath[1]);
+        const next = db.prepare(`SELECT n.id,n.previousDate,n.previousTime,n.date,n.time,v.doctor,v.patientName
+          FROM reschedule_notices n JOIN clinic_visits v ON v.id=n.appointment
+          WHERE n.owner=? ORDER BY n.id LIMIT 1`).get(owner);
+        if (!combined) return reply(200,next ?? null);
+        if (next) return reply(200,{...next,kind:"rescheduled"});
+        const done = db.prepare(`SELECT 'completed-' || n.id AS id, 'completed' AS kind,
+          v.date,v.time,v.doctor,v.patientName FROM completion_notices n
+          JOIN clinic_visits v ON v.id=n.appointment WHERE n.owner=? ORDER BY n.id LIMIT 1`).get(owner);
+        return reply(200,done ?? null);
+      }
       if(resultPath && req.method==="GET")return practice.patientResult(resultPath[1],owner,reply);
       if (url.pathname === "/api/appointments" && req.method === "GET")
         return reply(200, list(owner));
@@ -120,19 +154,23 @@ function createApi(filename) {
         return reply(200, slots(doctor, date));
       }
       if (url.pathname === "/api/appointments" && req.method === "POST") {
-        let input = "";
+        const chunks = [];
+        let bytes = 0;
         for await (const chunk of req) {
-          if (input.length + chunk.length > 4096)
+          bytes += chunk.length;
+          if (bytes > 8192)
             return reply(413, { error: "Dữ liệu quá lớn." });
-          input += chunk;
+          chunks.push(chunk);
         }
         let body;
         try {
-          body = JSON.parse(input);
+          body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
         } catch {
           return reply(400, { error: "Dữ liệu không hợp lệ." });
         }
-        const { doctor, date, time, member, request, patientName } = body || {};
+        const { doctor, date, time, member, request, patientName, note = "" } = body || {};
+        if (typeof note !== "string" || note.length > 1000)
+          return reply(400, {error:"Ghi chú không được vượt quá 1000 ký tự."});
         if (
           (patientName!==undefined && (typeof patientName!=="string"||patientName.length>80||!patientName.trim())) ||
           !doctors.some((d) => d.id === doctor) ||
@@ -151,8 +189,9 @@ function createApi(filename) {
             db.exec("ROLLBACK");return reply(409,{error:"Khung giờ này không còn nhận lịch."});
           }
           const id=randomUUID();
-          db.prepare("INSERT INTO appointments VALUES(?,?,?,?,?,?,'confirmed',?)").run(id,owner,doctor,date,time,member,request);
+          db.prepare("INSERT INTO appointments VALUES(?,?,?,?,?,?,'pending',?)").run(id,owner,doctor,date,time,member,request);
           if(patientName)db.prepare("INSERT INTO appointment_people VALUES(?,?)").run(id,patientName.trim());
+          if (note.trim()) db.prepare("INSERT INTO appointment_notes VALUES(?,?)").run(id,note.trim());
           db.exec("COMMIT");
         } catch(err){
           db.exec("ROLLBACK");
@@ -167,7 +206,7 @@ function createApi(filename) {
       ) {
         const result = db
           .prepare(
-            "UPDATE appointments SET status='cancelled' WHERE id=? AND owner=? AND NOT EXISTS (SELECT 1 FROM visit_results WHERE appointment=appointments.id) AND (date||'T'||time)>?",
+            "UPDATE appointments SET status='cancelled' WHERE id=? AND owner=? AND status IN ('pending','confirmed') AND NOT EXISTS (SELECT 1 FROM visit_results WHERE appointment=appointments.id) AND (date||'T'||time)>?",
           )
           .run(
             url.pathname.split("/").pop(),

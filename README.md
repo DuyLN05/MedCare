@@ -4,6 +4,13 @@
 
 ## Chạy trên điện thoại
 
+Để thử hai vai trò trên máy phát triển, chạy `npm run accounts:demo` trong thư mục dự án, rồi chọn **Đăng nhập** trong ứng dụng.
+
+| Vai trò | Email | Mật khẩu thử |
+| --- | --- | --- |
+| Bệnh nhân | `benhnhan@example.test` | `benhnhan123` |
+| Bác sĩ | `minhchau@example.test` | `minhchau123` |
+
 Cài Node.js từ 22.13 trở lên. Mở terminal trong thư mục chứa `package.json`.
 
 ```sh
@@ -36,7 +43,7 @@ Chạm **Cỡ chữ** (biểu tượng **Aa** trên điện thoại), chọn **C
 | Chức năng | Thao tác |
 | --- | --- |
 | Tìm bác sĩ | Mở **Tìm bác sĩ**, nhập tên có dấu hoặc không dấu, chọn chuyên khoa và mức đánh giá. Chạm trái tim để lưu bác sĩ. |
-| Đặt lịch còn trống | Chọn **Đặt lịch**, chọn người khám, ngày, giờ và xác nhận. Mở **Lịch hẹn** để xem chi tiết hoặc hủy. Máy chủ kiểm tra lại khung giờ khi xác nhận và trả giờ trống sau khi hủy. |
+| Đặt lịch còn trống | Bệnh nhân chọn người khám, ngày, giờ và bấm **Gửi yêu cầu đặt lịch**. Khung giờ được giữ trong lúc chờ. Bác sĩ phụ trách mở yêu cầu trong **Lịch khám** và bấm **Xác nhận lịch khám**. Bệnh nhân xem trạng thái hoặc hủy trong **Lịch hẹn**. |
 | Quản lý đơn thuốc gia đình | Thêm thành viên trong **Hồ sơ gia đình**. Vào **Sổ y bạ điện tử → Thêm hồ sơ → Đơn thuốc**, chọn người sở hữu rồi nhập tên thuốc và cách dùng theo đơn. Có thể sửa, xóa, đính kèm ảnh và lọc theo người hoặc loại hồ sơ. |
 | Bệnh án ngoại tuyến | Mở khóa sổ, tạo **Bệnh án** hoặc **Xét nghiệm**. Trên điện thoại, bấm **Chụp ảnh**, cấp quyền camera, chụp và lưu. Ngắt mạng rồi mở lại hồ sơ để xem nội dung và ảnh. |
 

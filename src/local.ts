@@ -2,7 +2,7 @@ import * as SQLite from "expo-sqlite";
 import * as SecureStore from "expo-secure-store";
 import * as Crypto from "expo-crypto";
 import * as Auth from "expo-local-authentication";
-import { demoRecords, HealthRecord } from "./model";
+import { demoRecords, HealthRecord, readVaultData } from "./model";
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | undefined;
 function storage() {
@@ -82,13 +82,13 @@ export async function authenticate() {
 export async function openVault(_pin: string, recordsKey: string) {
   await authenticate();
   let previous = await raw(recordsKey);
-  const records: HealthRecord[] = previous
+  const data = readVaultData(previous
     ? JSON.parse(await unseal(previous))
     : recordsKey === "records"
       ? demoRecords()
-      : [];
-  async function save(list: HealthRecord[]) {
-    const next = await seal(JSON.stringify(list)),
+      : []);
+  async function save(list: HealthRecord[], importedVisits = data.importedVisits) {
+    const next = await seal(JSON.stringify({records:list, importedVisits})),
       db = await storage();
     const result =
       previous === null
@@ -106,7 +106,8 @@ export async function openVault(_pin: string, recordsKey: string) {
     if (!result.changes)
       throw new Error("Hồ sơ đã thay đổi. Hãy khóa và mở lại để tải bản mới.");
     previous = next;
+    data.importedVisits = importedVisits;
   }
-  if (previous === null) await save(records);
-  return { records, save };
+  if (previous === null) await save(data.records);
+  return { records:data.records, get importedVisits() { return data.importedVisits; }, save };
 }

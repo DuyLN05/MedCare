@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {
   View,
   Text,
@@ -18,6 +19,10 @@ import {
 } from "react-native";
 import {
   Activity,
+  Bone,
+  Ear,
+  Scissors,
+  Wind,
   CaseSensitive,
   ArrowRight,
   Baby,
@@ -454,12 +459,15 @@ export function Dialog({
   title,
   onClose,
   children,
+  corner = false,
 }: {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
+  corner?: boolean;
 }) {
   const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   useEffect(() => {
     if (Platform.OS !== "web") return;
     const h = (e: KeyboardEvent) => {
@@ -475,9 +483,10 @@ export function Dialog({
         style={{
           flex: 1,
           backgroundColor: "#14284666",
-          alignItems: "center",
-          justifyContent: width < 600 ? "flex-end" : "center",
-          padding: width < 600 ? 0 : 22,
+          alignItems: corner ? "flex-end" : "center",
+          justifyContent: corner || width < 600 ? "flex-end" : "center",
+          padding: corner ? 12 : width < 600 ? 0 : 22,
+          ...(corner && {paddingBottom:insets.bottom+12, paddingRight:insets.right+12}),
         }}
       >
         <View
@@ -486,12 +495,12 @@ export function Dialog({
             panel,
             {
               width: "100%",
-              maxWidth: 530,
+              maxWidth: corner ? 390 : 530,
               maxHeight: height * (width < 600 ? 0.92 : 0.88),
               padding: width < 600 ? 19 : 24,
               gap: 16,
-              borderBottomLeftRadius: width < 600 ? 0 : 16,
-              borderBottomRightRadius: width < 600 ? 0 : 16,
+              borderBottomLeftRadius: width < 600 && !corner ? 0 : 16,
+              borderBottomRightRadius: width < 600 && !corner ? 0 : 16,
             },
           ]}
         >
@@ -728,6 +737,12 @@ function Tooth({ size, color, strokeWidth }: any) {
   );
 }
 export const specialties = [
+  { name: "Ngoại tổng quát", icon: Scissors, color: "#3973A3", bg: "#E5F2FC" },
+  { name: "Sản phụ khoa", icon: Baby, color: "#985D83", bg: "#F8EDF4" },
+  { name: "Tai mũi họng", icon: Ear, color: "#517CAD", bg: "#EAF1FA" },
+  { name: "Cơ xương khớp", icon: Bone, color: "#976A38", bg: "#FAF0E3" },
+  { name: "Tiêu hóa", icon: Activity, color: "#498370", bg: "#E4F2ED" },
+  { name: "Hô hấp", icon: Wind, color: "#3D8299", bg: "#E5F4F8" },
   { name: "Nội tổng quát", icon: Stethoscope, color: "#3875D3", bg: "#E8F1FF" },
   { name: "Tim mạch", icon: HeartPulse, color: "#E66B74", bg: "#FFF0F0" },
   { name: "Nhi khoa", icon: Baby, color: "#BD8B25", bg: "#FFF5D9" },

@@ -1,8 +1,9 @@
 import catalog from "../shared/catalog.json";
 import { getRandomValues } from "expo-crypto";
 
-export const doctors = catalog;
-export type Doctor = (typeof catalog)[number];
+export const hospitalName = "Bệnh viện Bình Dương chi nhánh Cà Mau";
+export const doctors = catalog.map(doctor => ({ ...doctor, clinic: hospitalName, bio:"", version:0 }));
+export type Doctor = (typeof doctors)[number];
 export type Page =
   "home" | "doctors" | "appointments" | "records" | "family" | "favorites";
 export type Member = {
@@ -12,15 +13,20 @@ export type Member = {
   year: string;
 };
 export type Appointment = {
+  canChat?: 0 | 1;
+  threadId?: string;
+  note?: string | null;
+  stars?: number | null;
+  comment?: string | null;
   id: string;
   doctor: string;
   date: string;
   time: string;
   member: string;
-  status: "confirmed" | "cancelled" | "completed";
+  status: "pending" | "confirmed" | "cancelled" | "completed" | "declined";
   patientName?:string;
 };
-export type DoctorVisit=Pick<Appointment,"id"|"doctor"|"date"|"time"|"status">&{patientName:string};
+export type DoctorVisit=Pick<Appointment,"id"|"doctor"|"date"|"time"|"status"|"canChat"|"threadId"|"stars"|"comment"|"note">&{patientName:string;doctorNote?:string|null};
 export type WorkingHour={time:string;state:"open"|"closed"|"booked";past:boolean};
 export type VisitResult={summary:string;prescription:string};
 export type Slot = { time: string; available: boolean };
@@ -33,9 +39,20 @@ export type HealthRecord = {
   title: string;
   date: string;
   clinic: string;
+  doctorId?: string;
+  specialty?: string;
   notes: string;
   image?: string;
 };
+export type VaultData = { records: HealthRecord[]; importedVisits: string[] };
+export function readVaultData(data: HealthRecord[] | VaultData): VaultData {
+  if (!Array.isArray(data)) return data;
+  return {
+    records: data,
+    importedVisits: [...new Set(data.filter(r => r.id.startsWith("visit-") || r.id.startsWith("rx-"))
+      .map(r => r.id.slice(r.id.indexOf("-") + 1)))],
+  };
+}
 export const defaultMembers: Member[] = [
   { id: "self", name: "Nguyễn Minh Anh", relation: "Bản thân", year: "1998" },
   { id: "mother", name: "Trần Thu Hà", relation: "Mẹ", year: "1972" },
@@ -57,11 +74,18 @@ export function dayLong(date: string) {
     timeZone: "Asia/Ho_Chi_Minh",
   });
 }
-export function isUpcoming(a: Appointment) {
+export function isUpcoming(a: Pick<Appointment, "status" | "date" | "time">) {
   return (
-    a.status === "confirmed" &&
+    (a.status === "confirmed" || a.status === "pending") &&
     Date.parse(a.date + "T" + a.time + ":00+07:00") > Date.now()
   );
+}
+export function appointmentLabel(a: Pick<Appointment, "status" | "date" | "time">) {
+  if (a.status === "completed") return "Đã khám";
+  if (a.status === "declined") return "Bác sĩ đã từ chối";
+  if (a.status === "cancelled") return "Đã hủy";
+  if (a.status === "pending") return isUpcoming(a) ? "Chờ bác sĩ xác nhận" : "Quá giờ chưa xác nhận";
+  return isUpcoming(a) ? "Đã xác nhận" : "Đã qua";
 }
 export function ident(bytes = 12) {
   return Array.from(getRandomValues(new Uint8Array(bytes)), (b) =>
@@ -92,7 +116,8 @@ export const demoRecords = (): HealthRecord[] => [
     kind: "Bệnh án",
     title: "Khám sức khỏe định kỳ",
     date: keyOfDay(-14),
-    clinic: "Phòng khám Nội tổng quát",
+    clinic: hospitalName,
+    specialty: "Nội tổng quát",
     notes: "Hồ sơ minh họa cho lần khám sức khỏe định kỳ.",
   },
   {
@@ -101,7 +126,7 @@ export const demoRecords = (): HealthRecord[] => [
     kind: "Đơn thuốc",
     title: "Đơn thuốc tái khám",
     date: keyOfDay(-21),
-    clinic: "Phòng khám gia đình",
+    clinic: hospitalName,
     notes:
       "Đơn minh họa. Khi lưu đơn thực tế, chép tên thuốc, hàm lượng và cách dùng theo đơn bác sĩ.",
   },
