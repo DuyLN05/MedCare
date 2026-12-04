@@ -9,7 +9,7 @@ import {
   MapPin,
   UserRound,
 } from "lucide-react-native";
-import { api } from "./api";
+import { useApi } from "./api";
 import {
   Appointment,
   Doctor,
@@ -37,15 +37,18 @@ import {
 
 export function AppointmentDetails({
   item,
+  openResult,
   members,
   close,
   onChange,
 }: {
   item: Appointment;
+  openResult:()=>void;
   members: Member[];
   close: () => void;
   onChange: (list: Appointment[]) => void;
 }) {
+  const api = useApi();
   const [confirm, setConfirm] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -84,7 +87,7 @@ export function AppointmentDetails({
       </View>
       <Badge
         label={
-          item.status === "cancelled"
+          item.status === "completed" ? "Đã khám" :item.status === "cancelled"
             ? "Đã hủy"
             : isUpcoming(item)
               ? "Đã xác nhận"
@@ -102,10 +105,11 @@ export function AppointmentDetails({
         icon={UserRound}
         text={
           members.find((m) => m.id === item.member)?.name ||
-          "Thành viên gia đình"
+          item.patientName || "Thành viên gia đình"
         }
       />
       <Problem message={error} />
+      {item.status==="completed"&&<Button label="Xem kết quả trong sổ y bạ" onPress={openResult}/>}
       {isUpcoming(item) &&
         (confirm ? (
           <View style={{ gap: 10 }}>
@@ -163,6 +167,7 @@ export function Booking({
   onChange: (a: Appointment[]) => void;
   viewAppointments: () => void;
 }) {
+  const api = useApi();
   const [date, setDate] = useState(keyOfDay()),
     [member, setMember] = useState("self"),
     [time, setTime] = useState(""),
@@ -209,6 +214,7 @@ export function Booking({
         date,
         time,
         member,
+        patientName:members.find(m=>m.id===member)?.name,
         request: request.current.id,
       });
       onChange(list);
@@ -286,6 +292,7 @@ export function Booking({
                     setError("");
                     setDate(day);
                   }}
+                  selected={active}
                   key={day}
                   style={{
                     minWidth: 67,
@@ -314,6 +321,7 @@ export function Booking({
             <View style={[row, { flexWrap: "wrap", gap: 7 }]}>
               {slots.map((s) => (
                 <Tap
+                  selected={time === s.time}
                   key={s.time}
                   disabled={!s.available || busy}
                   onPress={() => setTime(s.time)}

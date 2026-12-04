@@ -1,5 +1,7 @@
 const { DatabaseSync } = require("node:sqlite");
 const { randomUUID, createHash } = require("node:crypto");
+const { accounts } = require("./accounts.cjs");
+const {clinic}=require("./clinic.cjs");
 const doctors = require("../shared/catalog.json");
 
 const times = [
@@ -43,28 +45,10 @@ function createApi(filename) {
     CREATE UNIQUE INDEX IF NOT EXISTS doctor_slot ON appointments(doctor,date,time) WHERE status='confirmed';
     CREATE UNIQUE INDEX IF NOT EXISTS member_slot ON appointments(owner,member,date,time) WHERE status='confirmed';
   `);
-  const list = (owner) =>
-    db
-      .prepare(
-        "SELECT id,doctor,date,time,member,status FROM appointments WHERE owner=? ORDER BY date,time",
-      )
-      .all(owner);
-  const taken = (doctor, date) =>
-    db
-      .prepare(
-        "SELECT time FROM appointments WHERE doctor=? AND date=? AND status='confirmed'",
-      )
-      .all(doctor, date)
-      .map((row) => row.time);
-  function slots(doctor, date) {
-    const busy = new Set(taken(doctor, date));
-    return times.map((time) => ({
-      time,
-      available:
-        !busy.has(time) &&
-        Date.parse(date + "T" + time + ":00+07:00") > Date.now(),
-    }));
-  }
+  const auth = accounts(db);
+  const practice=clinic(db,{times,dateKey,validDate});
+  const list=practice.list;
+  const slots=(doctor,date)=>practice.hours(doctor,date).map(s=>({time:s.time,available:s.state==="open" && !s.past}));
   async function handler(req, res, next) {
     const url = new URL(req.url, "http://localhost");
     if (!url.pathname.startsWith("/api/"))
@@ -82,11 +66,21 @@ function createApi(filename) {
         new URL(req.headers.origin).host !== req.headers.host
       )
         return reply(403, { error: "Nguồn yêu cầu không hợp lệ." });
+      if (url.pathname.startsWith("/api/auth/"))
+        return await auth.handle(req, url.pathname, reply);
       const token = (req.headers.authorization || "").replace(/^Bearer /, "");
-      if (!/^[a-f0-9]{64}$/.test(token))
+      const named = /^mc_[a-f0-9]{64}$/.test(token);
+      if (!named && !/^[a-f0-9]{64}$/.test(token))
         return reply(401, { error: "Phiên làm việc không hợp lệ." });
-      const owner = createHash("sha256").update(token).digest("hex");
+      const owner = named
+        ? auth.owner(token)
+        : createHash("sha256").update(token).digest("hex");
+      if (!owner) return reply(401, { error: "Phiên đăng nhập đã kết thúc." });
+      const doctorId=named?db.prepare("SELECT doctor FROM doctor_accounts WHERE account=?").get(owner)?.doctor:null;
+      if(url.pathname.startsWith("/api/doctor/"))return await practice.staff(req,url,doctorId,reply);
+      if(doctorId)return reply(403,{error:"Hãy sử dụng không gian bác sĩ."});
       if (url.pathname === "/api/session" && req.method === "POST") {
+        if (named) return reply(200, list(owner));
         db.exec("BEGIN IMMEDIATE");
         try {
           const added = db
@@ -109,8 +103,13 @@ function createApi(filename) {
         }
         return reply(200, list(owner));
       }
-      if (!db.prepare("SELECT id FROM sessions WHERE id=?").get(owner))
+      if (
+        !named &&
+        !db.prepare("SELECT id FROM sessions WHERE id=?").get(owner)
+      )
         return reply(401, { error: "Vui lòng kết nối lại." });
+      const resultPath=/^\/api\/appointments\/([a-zA-Z0-9-]+)\/result$/.exec(url.pathname);
+      if(resultPath && req.method==="GET")return practice.patientResult(resultPath[1],owner,reply);
       if (url.pathname === "/api/appointments" && req.method === "GET")
         return reply(200, list(owner));
       if (url.pathname === "/api/slots" && req.method === "GET") {
@@ -133,8 +132,9 @@ function createApi(filename) {
         } catch {
           return reply(400, { error: "Dữ liệu không hợp lệ." });
         }
-        const { doctor, date, time, member, request } = body || {};
+        const { doctor, date, time, member, request, patientName } = body || {};
         if (
+          (patientName!==undefined && (typeof patientName!=="string"||patientName.length>80||!patientName.trim())) ||
           !doctors.some((d) => d.id === doctor) ||
           !validDate(date) ||
           !times.includes(time) ||
@@ -142,24 +142,21 @@ function createApi(filename) {
           !/^[\w-]{8,80}$/.test(request || "")
         )
           return reply(400, { error: "Kiểm tra lại thông tin đặt lịch." });
-        if (
-          db
-            .prepare("SELECT id FROM appointments WHERE owner=? AND request=?")
-            .get(owner, request)
-        )
-          return reply(200, list(owner));
-        if (Date.parse(date + "T" + time + ":00+07:00") <= Date.now())
-          return reply(409, { error: "Khung giờ này đã qua." });
+        db.exec("BEGIN IMMEDIATE");
         try {
-          db.prepare(
-            "INSERT INTO appointments VALUES(?,?,?,?,?,?,'confirmed',?)",
-          ).run(randomUUID(), owner, doctor, date, time, member, request);
-        } catch (err) {
-          if (String(err.message).includes("UNIQUE"))
-            return reply(409, {
-              error:
-                "Bác sĩ hoặc người khám đã có lịch trong khung giờ này. Vui lòng chọn giờ khác.",
-            });
+          if(db.prepare("SELECT id FROM appointments WHERE owner=? AND request=?").get(owner,request)){
+            db.exec("COMMIT");return reply(200,list(owner));
+          }
+          if(Date.parse(date+"T"+time+":00+07:00")<=Date.now()||db.prepare("SELECT 1 FROM closed_hours WHERE doctor=? AND date=? AND time=?").get(doctor,date,time)){
+            db.exec("ROLLBACK");return reply(409,{error:"Khung giờ này không còn nhận lịch."});
+          }
+          const id=randomUUID();
+          db.prepare("INSERT INTO appointments VALUES(?,?,?,?,?,?,'confirmed',?)").run(id,owner,doctor,date,time,member,request);
+          if(patientName)db.prepare("INSERT INTO appointment_people VALUES(?,?)").run(id,patientName.trim());
+          db.exec("COMMIT");
+        } catch(err){
+          db.exec("ROLLBACK");
+          if(String(err.message).includes("UNIQUE"))return reply(409,{error:"Bác sĩ hoặc người khám đã có lịch trong khung giờ này. Vui lòng chọn giờ khác."});
           throw err;
         }
         return reply(201, list(owner));
@@ -170,7 +167,7 @@ function createApi(filename) {
       ) {
         const result = db
           .prepare(
-            "UPDATE appointments SET status='cancelled' WHERE id=? AND owner=? AND (date||'T'||time)>?",
+            "UPDATE appointments SET status='cancelled' WHERE id=? AND owner=? AND NOT EXISTS (SELECT 1 FROM visit_results WHERE appointment=appointments.id) AND (date||'T'||time)>?",
           )
           .run(
             url.pathname.split("/").pop(),
@@ -188,12 +185,13 @@ function createApi(filename) {
   }
   return { handler, close: () => db.close() };
 }
-function localApi() {
+function localDatabasePath() {
   const fs = require("node:fs"),
     path = require("node:path");
   const dir =
     process.env.MEDCARE_DATA_DIR || path.join(__dirname, "..", ".medcare");
   fs.mkdirSync(dir, { recursive: true });
-  return createApi(path.join(dir, "booking.sqlite"));
+  return path.join(dir, "booking.sqlite");
 }
-module.exports = { createApi, localApi, dateKey };
+function localApi(){ return createApi(localDatabasePath()); }
+module.exports = { createApi, localApi, localDatabasePath, dateKey };

@@ -75,7 +75,8 @@ export function Family({
               {m.name}
             </T>
             <T size={13} color={C.muted}>
-              {m.relation} · Sinh năm {m.year}
+              {m.relation}
+              {m.year ? " · Sinh năm " + m.year : ""}
             </T>
           </View>
           <Tap

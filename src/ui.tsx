@@ -14,9 +14,11 @@ import {
   ViewStyle,
   TextInputProps,
   StyleProp,
+  StyleSheet,
 } from "react-native";
 import {
   Activity,
+  CaseSensitive,
   ArrowRight,
   Baby,
   BadgeCheck,
@@ -31,6 +33,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react-native";
+import { readableSize, useReading } from "./reading";
 import Svg, { Path } from "react-native-svg";
 import { Doctor, initials } from "./model";
 
@@ -38,8 +41,8 @@ export const C = {
   bg: "#F6F8FC",
   paper: "#FFFFFF",
   ink: "#142746",
-  muted: "#63758C",
-  light: "#8A99AD",
+  muted: "#465C74",
+  light: "#586E85",
   blue: "#2363DB",
   deep: "#1F51BB",
   pale: "#EAF1FF",
@@ -55,11 +58,12 @@ export const panel: ViewStyle = {
 };
 export function T({
   children,
-  size = 14,
+  size = 16,
   bold = 400,
   color = C.ink,
   style,
   lines,
+  heading = false,
 }: {
   children: React.ReactNode;
   size?: number;
@@ -67,9 +71,13 @@ export function T({
   color?: string;
   style?: StyleProp<TextStyle>;
   lines?: number;
+  heading?: boolean;
 }) {
+  const { large } = useReading();
+  const fontSize = readableSize(size, large);
   return (
     <Text
+      accessibilityRole={heading ? "header" : undefined}
       numberOfLines={lines}
       style={[
         {
@@ -79,9 +87,9 @@ export function T({
               : bold >= 500
                 ? "InterMedium"
                 : "InterRegular",
-          fontSize: size,
+          fontSize,
           color,
-          lineHeight: Math.round(size * 1.48),
+          lineHeight: Math.round(fontSize * 1.45),
           letterSpacing: size >= 22 ? -0.8 : -0.15,
         },
         style,
@@ -97,21 +105,48 @@ export function Tap({
   style,
   label,
   disabled = false,
+  selected,
 }: {
   onPress: () => void;
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   label?: string;
   disabled?: boolean;
+  selected?: boolean;
 }) {
+  const layout = StyleSheet.flatten(style);
+  const [focused, setFocused] = React.useState(false);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
+      accessibilityState={{ disabled, selected }}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
       onPress={onPress}
       style={({ pressed, hovered }: any) => [
+        {
+          justifyContent:
+            layout?.flexDirection === "row" ? undefined : "center",
+        },
         style,
+        {
+          minHeight: Math.max(
+            48,
+            typeof layout?.minHeight === "number" ? layout.minHeight : 0,
+          ),
+          minWidth: Math.max(
+            48,
+            typeof layout?.minWidth === "number" ? layout.minWidth : 0,
+          ),
+        },
+        focused && {
+          outlineColor: C.deep,
+          outlineStyle: "solid",
+          outlineWidth: 2,
+          outlineOffset: 1,
+        },
         hovered && !disabled && { opacity: 0.83 },
         pressed && { opacity: 0.7 },
         disabled && { opacity: 0.48 },
@@ -158,19 +193,24 @@ export function Button({
           alignSelf: "flex-start",
           paddingHorizontal: 16,
           paddingVertical: 10,
-          minHeight: 40,
+          minHeight: 52,
           borderRadius: 9,
           backgroundColor: bg,
           borderWidth: variant === "outline" ? 1 : 0,
-          borderColor: "#CDDCF2",
+          borderColor: "#8CA8C9",
         },
         style,
       ]}
     >
-      <T bold={700} size={13} color={fg}>
+      <T
+        bold={700}
+        size={16}
+        color={fg}
+        style={{ flexShrink: 1, textAlign: "center" }}
+      >
         {label}
       </T>
-      {Icon && <Icon size={16} color={fg} strokeWidth={2} />}
+      {Icon && <Icon size={20} color={fg} strokeWidth={2} />}
     </Tap>
   );
 }
@@ -254,7 +294,9 @@ export function Chip({
   return (
     <Tap
       onPress={onPress}
+      selected={selected}
       style={{
+        justifyContent: "center",
         paddingVertical: 8,
         paddingHorizontal: 13,
         borderRadius: 10,
@@ -326,7 +368,7 @@ export function Section({
         { justifyContent: "space-between", gap: 9, marginBottom: 13 },
       ]}
     >
-      <T size={19} bold={700} style={{ flexShrink: 1 }}>
+      <T heading size={19} bold={700} style={{ flexShrink: 1 }}>
         {title}
       </T>
       {action && onPress && (
@@ -342,6 +384,7 @@ export function Section({
 }
 export function Field(props: TextInputProps & { label?: string }) {
   const { label, style, ...input } = props;
+  const { large } = useReading();
   return (
     <View style={{ gap: 6 }}>
       {label && (
@@ -356,15 +399,15 @@ export function Field(props: TextInputProps & { label?: string }) {
         style={[
           {
             borderWidth: 1,
-            borderColor: C.border,
+            borderColor: "#8498AF",
             borderRadius: 9,
             paddingHorizontal: 12,
             paddingVertical: 10,
             backgroundColor: "white",
-            fontSize: 14,
+            fontSize: readableSize(17, large),
             fontFamily: "InterRegular",
             color: C.ink,
-            minHeight: 43,
+            minHeight: 54,
           },
           style,
         ]}
@@ -453,13 +496,18 @@ export function Dialog({
           ]}
         >
           <View style={[row, { justifyContent: "space-between", gap: 10 }]}>
-            <T size={20} bold={700} style={{ flexShrink: 1 }}>
+            <T heading size={20} bold={700} style={{ flexShrink: 1 }}>
               {title}
             </T>
             <Tap
               label="Đóng"
               onPress={onClose}
-              style={{ padding: 6, backgroundColor: C.bg, borderRadius: 20 }}
+              style={{
+                padding: 6,
+                alignItems: "center",
+                backgroundColor: C.bg,
+                borderRadius: 24,
+              }}
             >
               <X size={19} color={C.muted} />
             </Tap>
@@ -591,8 +639,10 @@ export function DoctorCard({
         <Tap
           label={(favorite ? "Bỏ lưu " : "Lưu ") + d.name}
           onPress={toggle}
+          selected={favorite}
           style={{
             alignSelf: "flex-start",
+            alignItems: "center",
             padding: 5,
             borderWidth: 1,
             borderRadius: 16,
@@ -600,7 +650,7 @@ export function DoctorCard({
           }}
         >
           <Heart
-            size={14}
+            size={21}
             color={favorite ? "#D25E72" : C.light}
             fill={favorite ? "#D25E72" : "none"}
           />
@@ -609,7 +659,7 @@ export function DoctorCard({
       <View style={{ gap: 6 }}>
         <View style={[row, { gap: 6 }]}>
           <Hospital size={15} color={C.light} />
-          <T lines={1} size={12} color={C.muted} style={{ flexShrink: 1 }}>
+          <T size={12} color={C.muted} style={{ flexShrink: 1 }}>
             {d.clinic}
           </T>
         </View>
@@ -690,3 +740,48 @@ export const specialties = [
     bg: "#E6F4FB",
   },
 ];
+
+export function ReadingControl({ compact = false }: { compact?: boolean }) {
+  const { large, setLarge } = useReading(),
+    [open, setOpen] = React.useState(false);
+  return (
+    <>
+      <Tap
+        label="Cỡ chữ"
+        onPress={() => setOpen(true)}
+        style={[
+          row,
+          {
+            gap: 6,
+            justifyContent: "center",
+            paddingHorizontal: compact ? 4 : 11,
+            borderRadius: 10,
+            borderWidth: compact ? 0 : 1,
+            borderColor: C.border,
+          },
+        ]}
+      >
+        <CaseSensitive size={24} color={C.deep} />
+        {!compact && (
+          <T size={13} color={C.deep} bold={500}>
+            Cỡ chữ
+          </T>
+        )}
+      </Tap>
+      {open && (
+        <Dialog title="Cỡ chữ" onClose={() => setOpen(false)}>
+          <T>Chọn cỡ chữ dễ đọc với bạn.</T>
+          {[false, true].map((value) => (
+            <Chip
+              key={String(value)}
+              label={value ? "Chữ lớn" : "Tiêu chuẩn"}
+              selected={large === value}
+              onPress={() => setLarge(value)}
+            />
+          ))}
+          <Button label="Xong" onPress={() => setOpen(false)} />
+        </Dialog>
+      )}
+    </>
+  );
+}

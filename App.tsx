@@ -12,6 +12,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { useFonts } from "expo-font";
 import {
   ArrowRight,
+  LogOut,
   Bell,
   BookHeart,
   CalendarDays,
@@ -27,13 +28,18 @@ import {
   Stethoscope,
   Sun,
   UsersRound,
+  UserRound,
   X,
 } from "lucide-react-native";
+import {DoctorWorkspace} from "./src/doctor-workspace";
 import { Dashboard } from "./src/dashboard";
 import { Booking, AppointmentDetails } from "./src/booking";
 import { Family } from "./src/family";
 import { Vault, VaultAction } from "./src/vault";
-import { api } from "./src/api";
+import { useApi } from "./src/api";
+import { AccountGate } from "./src/signin";
+import { useAccount, scoped } from "./src/session";
+import { ReadingProvider, useReading, readableSize } from "./src/reading";
 import { readKV, writeKV } from "./src/local";
 import {
   Appointment,
@@ -62,6 +68,7 @@ import {
   IconBox,
   Person,
   Problem,
+  ReadingControl,
   specialties,
   T,
   Tap,
@@ -70,7 +77,7 @@ import {
 } from "./src/ui";
 
 const routes = [
-  { id: "home", label: "Tổng quan", short: "Tổng quan", icon: LayoutDashboard },
+  { id: "home", label: "Tổng quan", short: "Trang chủ", icon: LayoutDashboard },
   { id: "doctors", label: "Tìm bác sĩ", short: "Bác sĩ", icon: Stethoscope },
   {
     id: "appointments",
@@ -107,11 +114,18 @@ function initialPage(): Page {
   return routes.find((r) => r.id === basePath())?.id ?? "home";
 }
 function Shell() {
+  const { session, signOut } = useAccount();
+  const { large } = useReading();
+  const api = useApi();
+  const initialMembers: Member[] =
+    session.kind === "device"
+      ? defaultMembers
+      : [{ id: "self", name: session.name, relation: "Bản thân", year: "" }];
   const { width } = useWindowDimensions(),
     desktop = width >= 900,
     small = width < 650;
   const [page, setPage] = useState<Page>(initialPage),
-    [members, setMembers] = useState<Member[]>(defaultMembers),
+    [members, setMembers] = useState<Member[]>(initialMembers),
     [favorites, setFavorites] = useState<string[]>([]),
     [appointments, setAppointments] = useState<Appointment[]>([]),
     [online, setOnline] = useState(true),
@@ -123,19 +137,15 @@ function Shell() {
   const [query, setQuery] = useState(""),
     [specialty, setSpecialty] = useState("Tất cả"),
     [rating, setRating] = useState(0),
+    [resultId,setResultId]=useState<string|null>(null),
     [listTab, setListTab] = useState("Sắp tới"),
     [vaultAction, setVaultAction] = useState<VaultAction>("all");
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null),
     syncId = useRef(0);
-  const [fonts, errorFont] = useFonts({
-    InterRegular: require("@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf"),
-    InterMedium: require("@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf"),
-    InterBold: require("@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf"),
-  });
   function applyList(list: Appointment[]) {
     setAppointments(list);
     setOnline(true);
-    writeKV("appointments", JSON.stringify(list)).catch(() =>
+    writeKV(scoped(session, "appointments"), JSON.stringify(list)).catch(() =>
       setWarning("Chưa thể lưu bản lịch hẹn ngoại tuyến."),
     );
   }
@@ -153,7 +163,9 @@ function Shell() {
     (async () => {
       try {
         const [m, f, a] = await Promise.all(
-          ["members", "favorites", "appointments"].map(readKV),
+          ["members", "favorites", "appointments"].map((key) =>
+            readKV(scoped(session, key)),
+          ),
         );
         if (!mounted) return;
         if (m) setMembers(JSON.parse(m));
@@ -199,7 +211,7 @@ function Shell() {
       document.title =
         (routes.find((r) => r.id === page)?.label || "Tổng quan") +
         " · MedCare";
-    if (page === "appointments" && hydrated) void sync();
+    if ((page === "appointments" || page === "records") && hydrated) void sync();
   }, [page, hydrated]);
   function go(p: Page) {
     setOverlay(null);
@@ -214,6 +226,7 @@ function Shell() {
     go("doctors");
   }
   function vault(a: VaultAction) {
+    setResultId(null);
     setVaultAction(a);
     go("records");
   }
@@ -232,23 +245,24 @@ function Shell() {
     favRef.current = next;
     setFavorites(next);
     favQueue.current = favQueue.current
-      .then(() => writeKV("favorites", JSON.stringify(next)))
+      .then(() => writeKV(scoped(session, "favorites"), JSON.stringify(next)))
       .catch(() => setWarning("Chưa thể lưu danh sách bác sĩ yêu thích."));
   }
   const upcoming = appointments.filter(isUpcoming),
-    self = members.find((m) => m.id === "self") || defaultMembers[0],
+    self = members.find((m) => m.id === "self") || initialMembers[0],
     route = routes.find((r) => r.id === page)!;
   function link(r: (typeof routes)[number]) {
     const active = page === r.id;
     return (
       <Tap
         key={r.id}
+        selected={active}
         onPress={() => nav(r.id)}
         style={[
           row,
           {
             gap: 12,
-            minHeight: 43,
+            minHeight: 56,
             paddingHorizontal: 13,
             borderRadius: 9,
             backgroundColor: active ? "#E9F1FF" : "transparent",
@@ -256,12 +270,12 @@ function Shell() {
         ]}
       >
         <r.icon
-          size={19}
+          size={24}
           strokeWidth={active ? 2.3 : 1.8}
           color={active ? C.blue : C.muted}
         />
         <T
-          size={13}
+          size={16}
           bold={active ? 700 : 500}
           color={active ? C.blue : "#53647A"}
         >
@@ -284,19 +298,6 @@ function Shell() {
       </Tap>
     );
   }
-  if (!fonts && !errorFont)
-    return (
-      <View
-        style={{
-          flex: 1,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: C.bg,
-        }}
-      >
-        <ActivityIndicator color={C.blue} />
-      </View>
-    );
   const visibleDocs = doctors.filter((d) =>
     page === "favorites"
       ? favorites.includes(d.id)
@@ -309,7 +310,7 @@ function Shell() {
   const visibleAppointments = appointments.filter((a) =>
     listTab === "Sắp tới"
       ? isUpcoming(a)
-      : listTab === "Đã hủy"
+      : listTab === "Đã khám" ? a.status==="completed" : listTab === "Đã hủy"
         ? a.status === "cancelled"
         : a.status === "confirmed" && !isUpcoming(a),
   );
@@ -320,7 +321,7 @@ function Shell() {
         {desktop && (
           <View
             style={{
-              width: width >= 1450 ? 235 : 211,
+              width: large ? 274 : 244,
               backgroundColor: "white",
               borderRightWidth: 1,
               borderColor: C.border,
@@ -329,65 +330,71 @@ function Shell() {
               paddingBottom: 18,
             }}
           >
-            <View style={{ paddingLeft: 10, marginBottom: 37 }}>
-              <Brand />
-            </View>
-            <T
-              size={10}
-              bold={700}
-              color={C.light}
-              style={{ letterSpacing: 1.15, marginLeft: 12, marginBottom: 9 }}
+            <ScrollView
+              style={{ flex: 1 }}
+              contentContainerStyle={{ flexGrow: 1, padding: 2 }}
+              showsVerticalScrollIndicator={false}
             >
-              MENU CHÍNH
-            </T>
-            <View style={{ gap: 4 }}>{routes.slice(0, 4).map(link)}</View>
-            <View
-              style={{
-                height: 1,
-                backgroundColor: "#EAF0F5",
-                marginHorizontal: 10,
-                marginVertical: 23,
-              }}
-            />
-            <T
-              size={10}
-              bold={700}
-              color={C.light}
-              style={{ letterSpacing: 1.15, marginLeft: 12, marginBottom: 9 }}
-            >
-              CÁ NHÂN
-            </T>
-            <View style={{ gap: 4 }}>{routes.slice(4).map(link)}</View>
-            <View style={{ flex: 1 }} />
-            <Tap
-              onPress={() => vault("all")}
-              style={{
-                borderRadius: 13,
-                backgroundColor: "#F0F5FF",
-                padding: 13,
-                gap: 7,
-                marginBottom: 15,
-              }}
-            >
-              <ShieldCheck size={22} color={C.blue} />
-              <T size={13} bold={700}>
-                Bảo mật sổ y bạ
+              <View style={{ paddingLeft: 10, marginBottom: 37 }}>
+                <Brand />
+              </View>
+              <T
+                size={10}
+                bold={700}
+                color={C.light}
+                style={{ letterSpacing: 1.15, marginLeft: 12, marginBottom: 9 }}
+              >
+                MENU CHÍNH
               </T>
-              <T size={11} color={C.muted}>
-                {Platform.OS === "web"
-                  ? "Mở khóa bằng mã PIN"
-                  : "Mở khóa bằng sinh trắc học"}
+              <View style={{ gap: 4 }}>{routes.slice(0, 4).map(link)}</View>
+              <View
+                style={{
+                  height: 1,
+                  backgroundColor: "#EAF0F5",
+                  marginHorizontal: 10,
+                  marginVertical: 23,
+                }}
+              />
+              <T
+                size={10}
+                bold={700}
+                color={C.light}
+                style={{ letterSpacing: 1.15, marginLeft: 12, marginBottom: 9 }}
+              >
+                CÁ NHÂN
               </T>
-            </Tap>
-            <Tap
-              onPress={() => setOverlay("help")}
-              style={[row, { gap: 9, padding: 9 }]}
-            >
-              <CircleHelp size={17} color={C.muted} />
-              <T size={12} color={C.muted}>
-                Trợ giúp & hướng dẫn
-              </T>
-            </Tap>
+              <View style={{ gap: 4 }}>{routes.slice(4).map(link)}</View>
+              <View style={{ flex: 1 }} />
+              <Tap
+                onPress={() => vault("all")}
+                style={{
+                  borderRadius: 13,
+                  backgroundColor: "#F0F5FF",
+                  padding: 13,
+                  gap: 7,
+                  marginBottom: 15,
+                }}
+              >
+                <ShieldCheck size={22} color={C.blue} />
+                <T size={13} bold={700}>
+                  Bảo mật sổ y bạ
+                </T>
+                <T size={11} color={C.muted}>
+                  {Platform.OS === "web"
+                    ? "Mở khóa bằng mã PIN"
+                    : "Mở khóa bằng sinh trắc học"}
+                </T>
+              </Tap>
+              <Tap
+                onPress={() => setOverlay("help")}
+                style={[row, { gap: 9, padding: 9 }]}
+              >
+                <CircleHelp size={17} color={C.muted} />
+                <T size={12} color={C.muted}>
+                  Trợ giúp & hướng dẫn
+                </T>
+              </Tap>
+            </ScrollView>
           </View>
         )}
         <View style={{ flex: 1, minWidth: 0, backgroundColor: C.bg }}>
@@ -396,8 +403,8 @@ function Shell() {
               row,
               {
                 backgroundColor: "white",
-                height: desktop ? 65 : 57,
-                paddingHorizontal: desktop ? 29 : 16,
+                minHeight: desktop ? 74 : 66,
+                paddingHorizontal: desktop ? 29 : width < 360 ? 8 : 16,
                 justifyContent: "space-between",
                 borderBottomWidth: 1,
                 borderColor: C.border,
@@ -418,13 +425,14 @@ function Shell() {
             ) : (
               <Brand small />
             )}
-            <View style={[row, { gap: desktop ? 16 : 10 }]}>
-              <Tap
+            <View style={[row, { gap: desktop ? 12 : 3 }]}>
+              <ReadingControl compact={!desktop} />
+              {(width >= 375 || !large) && <Tap
                 label="Thông báo"
                 onPress={() => setOverlay("bell")}
-                style={{ padding: 5 }}
+                style={{ padding: 5, alignItems: "center" }}
               >
-                <Bell size={19} color={C.muted} />
+                <Bell size={24} color={C.muted} />
                 {upcoming.length > 0 && (
                   <View
                     style={{
@@ -440,22 +448,18 @@ function Shell() {
                     }}
                   />
                 )}
-              </Tap>
+              </Tap>}
               <View
                 style={{ height: 23, width: 1, backgroundColor: C.border }}
               />
               <Tap
                 label="Tài khoản cá nhân"
                 onPress={() => setOverlay("profile")}
-                style={[row, { gap: 8 }]}
+                style={[desktop?row:{alignItems:"center",justifyContent:"center"}, {gap:desktop?8:1}]}
               >
-                <Person name={self.name} size={32} />
-                {desktop && (
-                  <T bold={500} size={12}>
-                    {shortName(self.name)}
-                  </T>
-                )}
-                <ChevronDown size={13} color={C.muted} />
+                {desktop?<Person name={self.name} size={34}/>:<UserRound size={23} color={C.deep}/>}
+                <T bold={500} size={desktop?14:11}>{desktop?shortName(self.name):"Cá nhân"}</T>
+                {desktop && <ChevronDown size={16} color={C.muted} />}
               </Tap>
             </View>
           </View>
@@ -477,6 +481,7 @@ function Shell() {
                 <View style={{ flex: 1, gap: 4 }}>
                   <View style={[row, { gap: 8 }]}>
                     <T
+                      heading
                       size={small ? 23 : 29}
                       bold={700}
                       style={{ flexShrink: 1 }}
@@ -553,7 +558,7 @@ function Shell() {
                         <Search size={18} color={C.light} />
                         <TextInput
                           accessibilityLabel="Tìm bác sĩ"
-                          placeholder="Tên bác sĩ, chuyên khoa hoặc cơ sở khám"
+                          placeholder="Tên bác sĩ hoặc chuyên khoa"
                           placeholderTextColor={C.light}
                           value={query}
                           onChangeText={setQuery}
@@ -562,7 +567,7 @@ function Shell() {
                             minWidth: 0,
                             paddingVertical: 12,
                             fontFamily: "InterRegular",
-                            fontSize: 14,
+                            fontSize: readableSize(17, large),
                             color: C.ink,
                           }}
                         />
@@ -650,7 +655,7 @@ function Shell() {
               {page === "appointments" && (
                 <>
                   <View style={[row, { flexWrap: "wrap", gap: 7 }]}>
-                    {["Sắp tới", "Đã qua", "Đã hủy"].map((t) => (
+                    {["Sắp tới", "Đã khám", "Đã qua", "Đã hủy"].map((t) => (
                       <Chip
                         key={t}
                         label={t}
@@ -686,7 +691,8 @@ function Shell() {
                           </T>
                           <T size={12} color={C.muted}>
                             {d.specialty} ·{" "}
-                            {members.find((m) => m.id === a.member)?.name}
+                            {members.find((m) => m.id === a.member)?.name ||
+                              "Người thân"}
                           </T>
                           <T size={13} color={C.blue} bold={500}>
                             {a.time} · {dayText(a.date, true)}
@@ -713,13 +719,18 @@ function Shell() {
                 <Family
                   members={members}
                   save={async (list) => {
-                    await writeKV("members", JSON.stringify(list));
+                    await writeKV(
+                      scoped(session, "members"),
+                      JSON.stringify(list),
+                    );
                     setMembers(list);
                   }}
                 />
               )}
               {page === "records" && (
                 <Vault
+                  completed={appointments.filter(a=>a.status==="completed")}
+                  focusId={resultId}
                   key={vaultAction}
                   members={members}
                   action={vaultAction}
@@ -733,6 +744,7 @@ function Shell() {
                 row,
                 {
                   justifyContent: "space-around",
+                  alignItems:"stretch",
                   backgroundColor: "white",
                   borderTopWidth: 1,
                   borderColor: C.border,
@@ -741,21 +753,31 @@ function Shell() {
                 },
               ]}
             >
-              {routes.slice(0, 5).map((r) => (
+              {routes.slice(0, 4).map((r) => (
                 <Tap
                   key={r.id}
                   onPress={() => nav(r.id)}
+                  selected={page === r.id}
                   style={{
+                    marginHorizontal: 2,
+                    borderRadius: 12,
+                    backgroundColor: page === r.id ? C.pale : "transparent",
+                    paddingVertical: 8,
                     alignItems: "center",
-                    justifyContent: "center",
+                    justifyContent: "flex-start",
                     gap: 3,
-                    minHeight: 42,
+                    minHeight: 72,
                     flex: 1,
                   }}
                 >
-                  <r.icon size={19} color={page === r.id ? C.blue : C.light} />
+                  <r.icon
+                    size={27}
+                    strokeWidth={page === r.id ? 2.6 : 1.8}
+                    color={page === r.id ? C.blue : C.light}
+                  />
                   <T
-                    size={10}
+                    size={15}
+                    style={{ textAlign: "center" }}
                     bold={page === r.id ? 700 : 500}
                     color={page === r.id ? C.blue : C.muted}
                   >
@@ -783,6 +805,7 @@ function Shell() {
       {details && (
         <AppointmentDetails
           item={details}
+          openResult={()=>{setResultId(details.id);setDetails(null);setVaultAction("all");go("records")}}
           members={members}
           close={() => setDetails(null)}
           onChange={applyList}
@@ -825,15 +848,29 @@ function Shell() {
             <View>
               <T bold={700}>{self.name}</T>
               <T color={C.muted} size={12}>
-                Hồ sơ cá nhân
+                {session.kind === "device"
+                  ? "Hồ sơ trên thiết bị"
+                  : session.email}
               </T>
             </View>
           </View>
           {routes.slice(4).map(link)}
+          {width<375 && large && <Button label="Thông báo lịch khám" icon={Bell} variant="soft" onPress={()=>setOverlay("bell")}/>}
           <Button
             label="Trợ giúp & hướng dẫn"
             variant="soft"
             onPress={() => setOverlay("help")}
+          />
+          <Button
+            label="Đăng xuất"
+            icon={LogOut}
+            variant="outline"
+            onPress={() => {
+              void signOut().catch(() => {
+                setOverlay(null);
+                setWarning("Chưa thể đăng xuất. Vui lòng thử lại.");
+              });
+            }}
           />
         </Dialog>
       )}
@@ -869,10 +906,36 @@ function Shell() {
     </SafeAreaView>
   );
 }
+function Workspace(){
+ const {session}=useAccount();
+ return session.kind==="account" && session.doctorId ? <DoctorWorkspace/> : <Shell/>;
+}
 export default function App() {
+  const [fonts, errorFont] = useFonts({
+    InterRegular: require("@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf"),
+    InterMedium: require("@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf"),
+    InterBold: require("@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf"),
+  });
+  if (!fonts && !errorFont)
+    return (
+      <View
+        style={{
+          flex: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: C.bg,
+        }}
+      >
+        <ActivityIndicator color={C.blue} />
+      </View>
+    );
   return (
     <SafeAreaProvider>
-      <Shell />
+      <ReadingProvider>
+        <AccountGate>
+          <Workspace />
+        </AccountGate>
+      </ReadingProvider>
     </SafeAreaProvider>
   );
 }

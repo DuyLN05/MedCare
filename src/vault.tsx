@@ -17,9 +17,11 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react-native";
+import {useApi} from "./api";
+import { scoped, useAccount } from "./session";
 import { authenticate, openVault, vaultExists } from "./local";
 import {
-  dayText,
+  Appointment, VisitResult,getDoctor,dayText,
   HealthRecord,
   ident,
   keyOfDay,
@@ -54,11 +56,16 @@ const icons = {
 export type VaultAction = "all" | "rx" | "camera";
 export function Vault({
   members,
-  action,
+  action,completed,focusId,
 }: {
   members: Member[];
   action: VaultAction;
+  completed: Appointment[];focusId:string|null;
 }) {
+  const api=useApi();
+  const [receiveError,setReceiveError]=useState("");
+  const { session: account } = useAccount();
+  const recordsKey = scoped(account, "records");
   const [session, setSession] = useState<Awaited<
       ReturnType<typeof openVault>
     > | null>(null),
@@ -81,6 +88,7 @@ export function Vault({
     operation = useRef(false),
     pendingAction = useRef(action);
   function lock() {
+    setReceiveError("");
     gen.current++;
     setSession(null);
     setDraft(null);
@@ -95,7 +103,7 @@ export function Vault({
   }
   useEffect(() => {
     let active = true;
-    vaultExists()
+    vaultExists(recordsKey)
       .then((v) => {
         if (active) setExists(v);
       })
@@ -142,7 +150,7 @@ export function Vault({
     setBusy(true);
     setError("");
     try {
-      const s = await openVault(pin);
+      const s = await openVault(pin, recordsKey);
       if (gen.current !== id) return;
       setSession(s);
       setRecords(s.records);
@@ -216,6 +224,24 @@ export function Vault({
       pickerActive.current = false;
       if (epoch === gen.current) setBusy(false);
     }
+  }
+  async function receive(visit:Appointment) {
+    if(!session||operation.current)return;
+    const recordId="visit-"+visit.id,existing=records.find(r=>r.id===recordId);
+    if(existing){setFormError("");setDeleting(false);setSelected(existing);return}
+    const epoch=gen.current;operation.current=true;setBusy(true);setReceiveError("");
+    try{
+      const result=await api<VisitResult>("appointments/"+visit.id+"/result");
+      if(epoch!==gen.current)return;
+      const d=getDoctor(visit.doctor);
+      const record:HealthRecord={id:recordId,member:visit.member,patientName:visit.patientName,kind:"Bệnh án",title:"Kết quả khám "+d.specialty.toLowerCase(),date:visit.date,clinic:d.title+". "+d.name+" · "+d.clinic,notes:result.summary};
+      const next=[record,...records];
+      if(result.prescription && !records.some(r=>r.id==="rx-"+visit.id))next.splice(1,0,{...record,id:"rx-"+visit.id,kind:"Đơn thuốc",title:"Đơn thuốc "+d.specialty.toLowerCase(),notes:result.prescription});
+      await session.save(next);
+      if(epoch!==gen.current)return;
+      setRecords(next);setFormError("");setDeleting(false);setSelected(record);setKind("Tất cả");setMember("all");
+    }catch(e){if(epoch===gen.current)setReceiveError((e as Error).message)}
+    finally{if(epoch===gen.current){operation.current=false;setBusy(false)}}
   }
   async function persist(list: HealthRecord[]) {
     if (!session || operation.current) return;
@@ -334,6 +360,7 @@ export function Vault({
         />
       </View>
     );
+  const availableResults=completed.filter(a=>a.id===focusId||!records.some(r=>r.id==="visit-"+a.id));
   const filtered = records
     .filter(
       (r) =>
@@ -361,6 +388,7 @@ export function Vault({
           onPress={lock}
         />
       </View>
+      {availableResults.length>0&&<View style={[panel,{padding:16,gap:10}]}><T bold={700} size={18}>Kết quả từ bác sĩ</T><Problem message={receiveError}/>{availableResults.map(a=><View key={a.id} style={{gap:6}}><T>{getDoctor(a.doctor).name} · {dayText(a.date,true)}</T><T size={13} color={C.muted}>{a.patientName||members.find(m=>m.id===a.member)?.name||"Người thân"} · {a.time}</T><Button disabled={busy} variant="soft" label={records.some(r=>r.id==="visit-"+a.id)?"Xem bản đã lưu":"Nhận và lưu kết quả"} onPress={()=>receive(a)}/></View>)}</View>}
       <View style={[panel, { padding: 16, gap: 12 }]}>
         <View style={[row, { gap: 7, flexWrap: "wrap" }]}>
           {["Tất cả", ...kinds].map((k) => (
@@ -411,7 +439,7 @@ export function Vault({
               {r.title}
             </T>
             <T size={12} color={C.muted}>
-              {members.find((m) => m.id === r.member)?.name} ·{" "}
+              {members.find((m) => m.id === r.member)?.name || r.patientName || "Người thân"} ·{" "}
               {dayText(r.date, true)}
             </T>
           </View>
@@ -436,7 +464,7 @@ export function Vault({
             {selected.title}
           </T>
           <T color={C.muted}>
-            {members.find((m) => m.id === selected.member)?.name} ·{" "}
+            {members.find((m) => m.id === selected.member)?.name || selected.patientName || "Người thân"} ·{" "}
             {dayText(selected.date, true)}
           </T>
           {!!selected.clinic && <T>{selected.clinic}</T>}

@@ -17,14 +17,19 @@ export type Appointment = {
   date: string;
   time: string;
   member: string;
-  status: "confirmed" | "cancelled";
+  status: "confirmed" | "cancelled" | "completed";
+  patientName?:string;
 };
+export type DoctorVisit=Pick<Appointment,"id"|"doctor"|"date"|"time"|"status">&{patientName:string};
+export type WorkingHour={time:string;state:"open"|"closed"|"booked";past:boolean};
+export type VisitResult={summary:string;prescription:string};
 export type Slot = { time: string; available: boolean };
 export type RecordKind = "Đơn thuốc" | "Xét nghiệm" | "Bệnh án";
 export type HealthRecord = {
   id: string;
   member: string;
   kind: RecordKind;
+  patientName?:string;
   title: string;
   date: string;
   clinic: string;

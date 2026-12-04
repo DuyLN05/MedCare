@@ -31,6 +31,7 @@ import {
   panel,
   row,
 } from "./ui";
+import { useReading } from "./reading";
 import { VaultAction } from "./vault";
 type Props = {
   appointments: Appointment[];
@@ -46,12 +47,14 @@ type Props = {
   refresh: () => void;
 };
 export function Dashboard(p: Props) {
-  const { width } = useWindowDimensions(),
+  const { large } = useReading();
+  const { width, fontScale } = useWindowDimensions(),
     mobile = width < 650,
-    split = width >= 1120;
+    split = width >= (large ? 1400 : 1200);
   const next = p.appointments.find(isUpcoming),
     doc = next ? getDoctor(next.doctor) : null;
-  const heroHeight = mobile ? 198 : 213;
+  const textFirst = mobile && (large || fontScale > 1.25);
+  const heroHeight = mobile ? 170 : 216;
   const shortcuts = [
     {
       label: "Lưu kết quả xét nghiệm",
@@ -152,7 +155,7 @@ export function Dashboard(p: Props) {
             variant="outline"
             label="Xem chi tiết lịch hẹn"
             onPress={() => p.detail(next)}
-            style={{ alignSelf: "stretch", paddingVertical: 7, minHeight: 33 }}
+            style={{ alignSelf: "stretch" }}
           />
         </>
       ) : (
@@ -208,14 +211,15 @@ export function Dashboard(p: Props) {
     <View style={{ gap: mobile ? 20 : 24 }}>
       <View
         style={{
-          height: heroHeight,
+          minHeight: heroHeight,
+          paddingVertical: 22,
           borderRadius: 17,
           overflow: "hidden",
           backgroundColor: "#1646CE",
           justifyContent: "center",
         }}
       >
-        <Image
+        {!textFirst && <Image
           accessibilityIgnoresInvertColors
           source={
             mobile
@@ -230,25 +234,25 @@ export function Dashboard(p: Props) {
             width: "100%",
             height: "100%",
           }}
-        />
+        />}
         <View
           style={{
             alignItems: "flex-start",
             paddingHorizontal: mobile ? 18 : 30,
             gap: mobile ? 7 : 8,
-            width: "61%",
+            width: textFirst ? "100%" : mobile ? "65%" : "64%",
           }}
         >
           <T
             size={mobile ? 21 : 29}
             bold={700}
             color="white"
-            style={{ lineHeight: mobile ? 28 : 36, letterSpacing: -0.8 }}
+            style={{ letterSpacing: -0.6 }}
           >
-            Đặt lịch khám,{mobile ? "\n" : " "}an tâm mỗi ngày
+            Đặt lịch khám
           </T>
           <T size={mobile ? 12 : 14} color="#E0EBFF" style={{ maxWidth: 390 }}>
-            Kết nối với bác sĩ chuyên khoa và chọn khung giờ phù hợp cho bạn.
+            Chọn bác sĩ và giờ khám phù hợp.
           </T>
           <Button
             variant="white"
@@ -257,7 +261,7 @@ export function Dashboard(p: Props) {
             onPress={() => p.find()}
             style={{
               marginTop: 5,
-              minHeight: 36,
+              minHeight: 50,
               paddingVertical: 8,
               paddingHorizontal: 15,
             }}
@@ -281,7 +285,7 @@ export function Dashboard(p: Props) {
             <View
               style={{
                 flexDirection: "row",
-                flexWrap: mobile ? "wrap" : "nowrap",
+                flexWrap: "wrap",
                 gap: 8,
               }}
             >
@@ -292,23 +296,25 @@ export function Dashboard(p: Props) {
                   style={[
                     panel,
                     {
-                      flex: mobile ? undefined : 1,
-                      width: mobile ? "31.6%" : undefined,
+                      flexGrow: 1,
+                      flexBasis: mobile ? "46%" : large ? "28%" : "14%",
+                      flexDirection:
+                        mobile && fontScale <= 1.3 ? "row" : "column",
                       minWidth: 0,
                       alignItems: "center",
                       justifyContent: "center",
                       gap: 9,
                       paddingVertical: 13,
-                      paddingHorizontal: 2,
+                      paddingHorizontal: 7,
                       borderRadius: 12,
                     },
                   ]}
                 >
                   <IconBox icon={s.icon} tint={s.color} bg={s.bg} size={42} />
                   <T
-                    size={mobile ? 11 : 11.5}
+                    size={13}
                     bold={500}
-                    style={{ textAlign: "center" }}
+                    style={{ textAlign: "center", flexShrink: 1 }}
                   >
                     {s.name}
                   </T>
@@ -324,7 +330,7 @@ export function Dashboard(p: Props) {
               onPress={() => p.find()}
             />
             <View style={{ flexDirection: mobile ? "column" : "row", gap: 12 }}>
-              {doctors.slice(0, width >= 1400 ? 3 : 2).map((d) => (
+              {doctors.slice(0, width >= 1570 && !large ? 3 : 2).map((d) => (
                 <DoctorCard
                   key={d.id}
                   doctor={d}
@@ -338,7 +344,7 @@ export function Dashboard(p: Props) {
         </View>
         <View
           style={{
-            width: split ? (width >= 1400 ? 302 : 270) : "100%",
+            width: split ? (large ? 354 : 316) : "100%",
             gap: 16,
           }}
         >

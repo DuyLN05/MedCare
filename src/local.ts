@@ -62,8 +62,8 @@ export async function writeKV(id: string, value: string) {
     await storage()
   ).runAsync("INSERT OR REPLACE INTO kv VALUES (?,?)", id, await seal(value));
 }
-export async function vaultExists() {
-  return !!(await raw("records"));
+export async function vaultExists(recordsKey: string) {
+  return !!(await raw(recordsKey));
 }
 export async function authenticate() {
   if (!(await Auth.hasHardwareAsync()) || !(await Auth.isEnrolledAsync()))
@@ -79,12 +79,14 @@ export async function authenticate() {
   if (!result.success)
     throw new Error("Chưa xác thực được sinh trắc học. Sổ y bạ vẫn đang khóa.");
 }
-export async function openVault(_pin: string) {
+export async function openVault(_pin: string, recordsKey: string) {
   await authenticate();
-  let previous = await raw("records");
+  let previous = await raw(recordsKey);
   const records: HealthRecord[] = previous
     ? JSON.parse(await unseal(previous))
-    : demoRecords();
+    : recordsKey === "records"
+      ? demoRecords()
+      : [];
   async function save(list: HealthRecord[]) {
     const next = await seal(JSON.stringify(list)),
       db = await storage();
@@ -92,13 +94,13 @@ export async function openVault(_pin: string) {
       previous === null
         ? await db.runAsync(
             "INSERT OR IGNORE INTO kv VALUES (?,?)",
-            "records",
+            recordsKey,
             next,
           )
         : await db.runAsync(
             "UPDATE kv SET value=? WHERE id=? AND value=?",
             next,
-            "records",
+            recordsKey,
             previous,
           );
     if (!result.changes)

@@ -37,17 +37,17 @@ const fromBase64 = (value: string) =>
   Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
 const unhex = (s: string) =>
   Uint8Array.from(s.match(/../g) ?? [], (v) => parseInt(v, 16));
-export async function vaultExists() {
-  return !!(await readKV("records"));
+export async function vaultExists(recordsKey: string) {
+  return !!(await readKV(recordsKey));
 }
 export async function authenticate() {}
-export async function openVault(pin: string) {
+export async function openVault(pin: string, recordsKey: string) {
   if (!crypto.subtle)
     throw new Error(
       "Mở MedCare qua HTTPS hoặc localhost để dùng sổ y bạ bảo mật.",
     );
   if (!/^\d{6}$/.test(pin)) throw new Error("Nhập đủ 6 chữ số cho mã PIN.");
-  let previous = await readKV("records");
+  let previous = await readKV(recordsKey);
   const data = previous ? JSON.parse(previous) : null;
   const salt = data
     ? unhex(data.salt)
@@ -83,7 +83,7 @@ export async function openVault(pin: string) {
     } catch {
       throw new Error("Mã PIN chưa đúng hoặc dữ liệu không đọc được.");
     }
-  } else records = demoRecords();
+  } else records = recordsKey === "records" ? demoRecords() : [];
   async function save(list: HealthRecord[]) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const cipher = new Uint8Array(
@@ -103,10 +103,10 @@ export async function openVault(pin: string) {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction("kv", "readwrite"),
         store = tx.objectStore("kv"),
-        get = store.get("records");
+        get = store.get(recordsKey);
       get.onsuccess = () => {
         if ((get.result ?? null) !== previous) tx.abort();
-        else store.put(next, "records");
+        else store.put(next, recordsKey);
       };
       tx.oncomplete = () => resolve();
       tx.onabort = () =>

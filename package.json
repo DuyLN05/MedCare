@@ -9,10 +9,11 @@
     "web": "expo start --web",
     "android": "expo run:android",
     "ios": "expo run:ios",
+    "doctors:demo": "node scripts/demo-doctors.cjs",
     "api": "node server/start.cjs",
     "build:web": "expo export --platform web && node scripts/offline.cjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test server/booking.test.cjs"
+    "test": "node --test server/accounts.test.cjs server/booking.test.cjs server/clinic.test.cjs"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",

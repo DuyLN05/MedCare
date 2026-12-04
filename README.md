@@ -23,6 +23,14 @@ npm run dev
 
 Mở [MedCare trên cổng 8443](http://localhost:8443). Bản này có đầy đủ luồng tìm bác sĩ, đặt lịch và quản lý hồ sơ. Trình duyệt dùng mã PIN 6 số do người dùng tự tạo để mở sổ y bạ. Quyền chụp ảnh trực tiếp được xử lý trong ứng dụng điện thoại.
 
+## Đăng nhập và cỡ chữ
+
+Lần đầu sử dụng, chọn **Tạo tài khoản**, nhập họ tên, email và mật khẩu từ 8 ký tự. Các lần sau, chọn **Đăng nhập**. Để thoát tài khoản, mở biểu tượng hồ sơ ở góc trên bên phải rồi chọn **Đăng xuất**.
+
+Tại màn hình đăng nhập, **Dùng thử với dữ liệu mẫu** mở hồ sơ trình diễn của thiết bị. Nếu máy từng chạy phiên bản cũ hoặc đã dùng thử, nút này có tên **Mở hồ sơ trên thiết bị**. Lịch hẹn, thành viên và sổ y bạ cũ vẫn truy cập được tại đây. Tài khoản mới bắt đầu với hồ sơ riêng.
+
+Chạm **Cỡ chữ** (biểu tượng **Aa** trên điện thoại), chọn **Chữ lớn** rồi **Xong**. Ứng dụng ghi nhớ lựa chọn trên thiết bị. Thanh điều hướng dưới cùng có bốn mục **Trang chủ**, **Bác sĩ**, **Lịch hẹn**, **Sổ y bạ**. Để quản lý gia đình, mở biểu tượng hồ sơ hoặc chọn **Hồ sơ gia đình** trong phần truy cập nhanh.
+
 ## Trình diễn bốn chức năng bắt buộc
 
 | Chức năng | Thao tác |
@@ -41,14 +49,14 @@ npm run build:web
 npm run api
 ```
 
-Mở [bản web đã đóng gói](http://localhost:3001) một lần khi có mạng để service worker lưu giao diện, phông chữ và ảnh minh họa. Tạo PIN, lưu một hồ sơ có ảnh, bật chế độ Offline trong công cụ phát triển của trình duyệt rồi tải lại trang. Mở khóa bằng cùng mã PIN để xem hoặc sửa hồ sơ. Service worker và bảo mật Web Crypto cần localhost hoặc HTTPS.
+Mở [bản web đã đóng gói](http://localhost:3001) một lần khi có mạng để service worker lưu giao diện, phông chữ và ảnh minh họa. Đăng nhập hoặc mở hồ sơ trên thiết bị. Tạo PIN, lưu một hồ sơ có ảnh, bật chế độ Offline trong công cụ phát triển của trình duyệt rồi tải lại trang. Mở khóa bằng cùng mã PIN để xem hoặc sửa hồ sơ. Service worker và bảo mật Web Crypto cần localhost hoặc HTTPS.
 
 Bản điện thoại đã cài với JavaScript đóng gói sẵn có thể khởi động ngoại tuyến. Khi chạy phát triển qua Metro, giữ kết nối đến khi ứng dụng tải xong mã nguồn.
 
 ## Dữ liệu và bảo mật
 
 - **Máy chủ đặt lịch** dùng Node.js và SQLite. Ràng buộc duy nhất trên lịch đang hiệu lực ngăn trùng bác sĩ hoặc trùng người khám trong cùng khung giờ. Mỗi yêu cầu đặt có mã riêng để có thể thử lại khi kết nối gián đoạn.
-- **Phiên bệnh nhân** gắn với từng bản cài hoặc hồ sơ trình duyệt. API chỉ trả lịch của phiên đó. Bản đồ án dùng phiên thiết bị và chưa có tài khoản đăng nhập liên thiết bị.
+- **Tài khoản cá nhân** dùng email và mật khẩu. Máy chủ lưu mật khẩu đã băm bằng scrypt với salt riêng, chỉ lưu mã băm của token phiên và áp dụng hạn dùng 30 ngày. Đăng nhập cùng tài khoản trên các thiết bị cho phép xem cùng lịch hẹn. Thành viên gia đình, bác sĩ đã lưu và sổ y bạ được lưu riêng theo từng tài khoản trên mỗi thiết bị. Phiên còn hiệu lực có thể mở lại sổ ngoại tuyến. Khi đăng xuất ngoại tuyến, phiên trên máy được đóng, token trên máy chủ có thể còn hiệu lực đến khi hết hạn.
 - **Điện thoại** lưu dữ liệu trong SQLite, mã hóa AES-256-GCM bằng `expo-crypto`. Khóa mã hóa nằm trong `expo-secure-store`. `expo-local-authentication` xác thực trước khi mở hồ sơ. Tệp ảnh lấy từ `expo-image-picker` được đưa vào nội dung mã hóa. [Tài liệu Expo ImagePicker](https://docs.expo.dev/versions/latest/sdk/imagepicker/)
 - **Trình duyệt** lưu sổ y bạ mã hóa trong IndexedDB. Khóa được dẫn xuất từ PIN bằng PBKDF2-SHA256 với salt ngẫu nhiên. Mỗi lần lưu dùng IV mới cho AES-GCM. Gia đình, lịch hẹn và mục yêu thích dùng kho dữ liệu giao diện riêng.
 - Sổ tự khóa khi rời mục hoặc đưa ứng dụng xuống nền. Khi quên PIN web, dữ liệu sổ đã mã hóa không thể khôi phục từ máy chủ. Xóa dữ liệu ứng dụng hoặc trình duyệt sẽ làm mất sổ cục bộ.
@@ -71,6 +79,7 @@ Các kiểm thử API dùng SQLite trong bộ nhớ, bao gồm hai phiên đặt
 
 | Tệp hoặc thư mục | Nội dung |
 | --- | --- |
+| `src/signin.tsx`, `src/session.ts`, `server/accounts.cjs` | Đăng ký, đăng nhập và quản lý phiên tài khoản |
 | `App.tsx`, `src/dashboard.tsx` | Điều hướng, tổng quan, tìm kiếm và bộ lọc |
 | `src/booking.tsx`, `server/` | Chọn giờ, xác nhận, hủy và API đặt lịch |
 | `src/family.tsx`, `src/vault.tsx` | Thành viên, xác thực, chụp ảnh và quản lý hồ sơ |
@@ -83,5 +92,7 @@ Các kiểm thử API dùng SQLite trong bộ nhớ, bao gồm hai phiên đặt
 Bộ hình được tạo bằng ImageGen tích hợp. Ảnh bìa nằm ở `assets/booking-banner.jpg` và `assets/booking-mobile.jpg`. Bốn chân dung nằm ở `assets/doctor-1.jpg` đến `assets/doctor-4.jpg`.
 
 Hai mô tả hình ảnh dùng để tạo bộ minh họa là “A wide cobalt blue medical banner with a tactile 3D ivory clinical clipboard, navy stethoscope, blue cross and capsule, with quiet space for text on the left” và “A two-by-two contact sheet of four distinct Vietnamese physicians in white coats, centered realistic studio portraits on soft pastel backgrounds”.
+
+Ảnh màn hình đăng nhập ở `assets/family-consultation.jpg` và `assets/family-consultation-wide.jpg` dùng mô tả “An older Vietnamese woman with silver gray hair in friendly conversation with a middle-aged Vietnamese female doctor in a naturally lit clinic, realistic healthcare editorial photography.”
 
 </details>
