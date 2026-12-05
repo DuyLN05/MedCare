@@ -2,6 +2,12 @@
 
 Đồ án **Đề tài 08 · Đặt lịch khám bệnh và sổ y bạ điện tử**, môn *Xây dựng ứng dụng trên thiết bị di động*. Ứng dụng dùng Expo SDK 58, React Native và TypeScript, có giao diện tiếng Việt cho Android, iOS và web.
 
+## Tải APK cho Android
+
+[**Tải MedCare APK từ Expo**](https://expo.dev/artifacts/eas/Kciy0h7F3RO-m44dcWofusTKgHiPGOqQmn_2W1IaYrI.apk)
+
+Mở liên kết trên điện thoại Android, tải và cài đặt APK, rồi chọn **Dùng thử với dữ liệu mẫu**. Bản này chưa kết nối máy chủ nên các chức năng đăng ký, đăng nhập và đặt lịch trực tuyến chưa hoạt động.
+
 ## Chạy trên điện thoại
 
 Để thử hai vai trò trên máy phát triển, chạy `npm run accounts:demo` trong thư mục dự án, rồi chọn **Đăng nhập** trong ứng dụng.
