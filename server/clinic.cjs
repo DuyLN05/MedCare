@@ -37,11 +37,16 @@ function clinic(db,{times,dateKey,validDate}){
        WHERE first.owner=a.owner AND first.member=a.member AND first.doctor=a.doctor
        ORDER BY first.rowid LIMIT 1) AS threadId
     FROM appointments a;
-  CREATE VIEW IF NOT EXISTS appointment_chat_access AS
+  BEGIN IMMEDIATE;
+  DROP VIEW IF EXISTS appointment_chat_access;
+  CREATE VIEW appointment_chat_access AS
     SELECT a.id, a.owner, a.doctor, EXISTS (
-      SELECT 1 FROM appointments past JOIN visit_results result ON result.appointment=past.id
-      WHERE past.owner=a.owner AND past.member=a.member AND past.doctor=a.doctor
+      SELECT 1 FROM appointments visit
+      WHERE visit.owner=a.owner AND visit.member=a.member AND visit.doctor=a.doctor
+        AND (visit.status IN ('pending','confirmed') OR
+          EXISTS (SELECT 1 FROM visit_results result WHERE result.appointment=visit.id))
     ) AS canChat FROM appointments a;
+  COMMIT;
   CREATE VIEW IF NOT EXISTS clinic_visits AS SELECT a.id,a.owner,a.doctor,a.date,a.time,a.member,
     CASE WHEN r.appointment IS NOT NULL THEN 'completed' ELSE a.status END AS status,
     COALESCE(p.name,CASE WHEN a.member='self' THEN u.name END,CASE WHEN a.member='self' THEN 'Người khám trên thiết bị' ELSE 'Thành viên gia đình' END) AS patientName

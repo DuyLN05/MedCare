@@ -8,7 +8,7 @@
 
 Mở liên kết trên điện thoại Android và cài đặt APK. Bản này kết nối với máy chủ MedCare trên Railway. Để thử trên hai điện thoại, bệnh nhân chọn **Tạo tài khoản**, chọn bác sĩ và gửi yêu cầu đặt lịch. Trên điện thoại còn lại, bác sĩ đăng nhập bằng tài khoản được cấp rồi xác nhận yêu cầu trong **Lịch khám**. Nếu đã cài bản cũ, chọn **Cập nhật** khi Android hỏi.
 
-Sau khi bác sĩ ghi nhận lần khám đầu tiên đã hoàn tất, hai bên có thể mở biểu tượng **Tin nhắn** để trao đổi. Chọn **Chỉ hiện hội thoại chưa đọc** để tìm tin cần trả lời. Khi đang xem tin cũ, chọn **Xem tin nhắn mới** để chuyển tới cuối cuộc trò chuyện.
+Ngay sau khi gửi yêu cầu đặt lịch, bệnh nhân có thể mở **Lịch hẹn**, chọn lịch đang **Chờ bác sĩ xác nhận** rồi nhấn **Nhắn tin với bác sĩ**. Hai bên cũng có thể mở biểu tượng **Tin nhắn** để trao đổi trước và sau buổi khám. Chọn **Chỉ hiện hội thoại chưa đọc** để tìm tin cần trả lời.
 
 ## Chạy trên điện thoại
 

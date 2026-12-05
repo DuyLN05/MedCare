@@ -124,7 +124,7 @@ export function AppointmentDetails({
       {!!item.note && <View style={{gap:4}}><T bold={700}>Ghi chú khi đặt lịch</T><T>{item.note}</T></View>}
       <Problem message={error} />
       {item.canChat ? <Button variant="outline" label="Nhắn tin với bác sĩ" onPress={()=>setChat(true)}/>
-        : <T size={13} color={C.muted}>Chat sẽ mở sau khi bác sĩ xác nhận đã khám xong lần đầu.</T>}
+        : <T size={13} color={C.muted}>Đặt lịch với bác sĩ để mở cuộc trò chuyện.</T>}
       {item.status==="completed"&&<Button label="Xem kết quả trong sổ y bạ" onPress={openResult}/>}
       {item.status==="completed" && <View style={{gap:8}}>
         <T bold={700}>{item.stars ? "Đánh giá của bạn" : "Đánh giá bác sĩ"}</T>

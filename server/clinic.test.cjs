@@ -51,11 +51,10 @@ test("only the assigned doctor can confirm a pending appointment", async (t) => 
   const [visit] = await booked.json();
   assert.equal(visit.status, "pending");
   assert.equal(visit.note,note);
-  assert.equal(visit.canChat,0);
+  assert.equal(visit.canChat,1);
   const chatPath = "appointments/"+visit.id+"/messages";
   for (const participant of [patient,doctor]) {
-    assert.equal((await call(chatPath,"GET",participant)).status,403);
-    assert.equal((await call(chatPath,"POST",participant,{request:"before-visit",text:"Chào"})).status,403);
+    assert.equal((await call(chatPath,"GET",participant)).status,200);
   }
   const path = "doctor/appointments/" + visit.id + "/confirm";
   assert.equal((await call(path, "PUT", patient)).status, 403);
@@ -112,7 +111,7 @@ test("only the assigned doctor can confirm a pending appointment", async (t) => 
   }
   const [confirmed] = await (await call("appointments", "GET", patient)).json();
   assert.equal(confirmed.status, "confirmed");
-  assert.equal(confirmed.canChat,0);
+  assert.equal(confirmed.canChat,1);
   assert.equal((await call(appointmentPath+"/decline","PUT",doctor,move)).status,409);
   const decline = {previousDate:moved.date,previousTime:moved.time};
   assert.equal((await call(appointmentPath+"/decline","PUT",doctor,decline)).status,409);
@@ -174,8 +173,15 @@ test("only the assigned doctor can confirm a pending appointment", async (t) => 
       const booking = {...body,member,doctor:doctorId,date:dateKey(3),request:"isolated-"+member};
       const created = await (await call("appointments","POST",patient,booking)).json();
       const separate = created.find(v=>v.member===member && v.doctor===doctorId && v.date===booking.date);
-      assert.equal(separate.canChat,0);
-      assert.equal((await call("appointments/"+separate.id+"/messages","GET",patient)).status,403);
+      assert.equal(separate.canChat,1);
+      const messages = "appointments/"+separate.id+"/messages";
+      const assigned = doctorId===body.doctor ? doctor : other;
+      assert.deepEqual((await (await call(messages,"GET",assigned)).json()).messages,[]);
+      assert.equal((await call(messages,"POST",patient,{request:"pre-visit",text:"Chào bác sĩ"})).status,200);
+      assert.equal((await call(messages,"POST",assigned,{request:"pre-reply",text:"Chào bạn"})).status,200);
+      assert.equal((await (await call(messages,"GET",patient)).json()).messages.length,2);
+      assert.equal((await call("appointments/"+separate.id,"DELETE",patient)).status,200);
+      assert.equal((await call(messages,"GET",patient)).status,403);
     }
     const chat = "appointments/"+visit.id+"/messages";
     const stranger = (await (await call("auth/register","POST","",{

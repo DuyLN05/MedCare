@@ -24,7 +24,7 @@ function appointmentChat(db) {
     const visit = db.prepare("SELECT t.*,a.canChat FROM chat_threads t JOIN appointment_chat_access a ON a.id=t.id WHERE t.id=?").get(id);
     if (!visit || (doctor ? visit.doctor !== doctor : visit.owner !== owner))
       return reply(404,{error:"Không tìm thấy cuộc trò chuyện."});
-    if (!visit.canChat) return reply(403,{error:"Chat sẽ mở sau khi người bệnh hoàn tất lần khám đầu tiên với bác sĩ này."});
+    if (!visit.canChat) return reply(403,{error:"Cuộc trò chuyện chưa có lịch chờ xác nhận, đã xác nhận hoặc đã khám."});
     const participants = [visit.owner,visit.member,visit.doctor];
     const history = "appointment IN (SELECT id FROM appointments WHERE owner=? AND member=? AND doctor=?)";
     if (req.method === "PUT") {

@@ -153,7 +153,7 @@ function VisitDialog({visit,onClose,onSaved}:{visit:DoctorVisit;onClose:()=>void
    onChangeText={text=>setNoteDraft(old=>({text,previous:old?.previous ?? visit.doctorNote ?? ""}))}/>
  {noteDraft && <Button label="Lưu ghi chú" variant="outline" disabled={busy} onPress={saveNote}/>}
  {visit.canChat ? <Button variant="outline" label="Nhắn tin với người bệnh" disabled={busy} onPress={()=>setChat(true)}/>
- : <T size={13} color={C.muted}>Chat sẽ mở sau khi bạn xác nhận đã khám xong cho người bệnh này lần đầu.</T>}
+ : <T size={13} color={C.muted}>Cuộc trò chuyện sẽ mở khi người bệnh đặt lịch với bạn.</T>}
  {canWrite&&<><Field label="Kết quả khám" multiline maxLength={2500} value={summary} onChangeText={setSummary} editable={!busy} style={{minHeight:96,textAlignVertical:"top"}}/><Field label="Đơn thuốc (nếu có)" multiline maxLength={2000} value={rx} onChangeText={setRx} editable={!busy} style={{minHeight:82,textAlignVertical:"top"}}/><T size={13} color={C.muted}>Khi bạn xác nhận, bệnh nhân sẽ nhận thông báo đã khám xong và có thể xem kết quả trong sổ y bạ.</T></>}
  {visit.status==="confirmed"&&!canWrite&&<T color={C.muted}>Bạn có thể ghi kết quả từ ngày {dayText(visit.date,true)}.</T>}
  {completed&&(result?<View style={{gap:8}}><T bold={700}>Kết quả đã trả</T><T>{result.summary}</T>{!!result.prescription&&<><T bold={700}>Đơn thuốc</T><T>{result.prescription}</T></>}</View>:!error&&<ActivityIndicator color={teal}/>)}
