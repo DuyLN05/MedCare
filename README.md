@@ -4,9 +4,9 @@
 
 ## Tải APK cho Android
 
-[**Tải MedCare APK từ Expo**](https://expo.dev/artifacts/eas/Kciy0h7F3RO-m44dcWofusTKgHiPGOqQmn_2W1IaYrI.apk)
+[**Tải MedCare APK từ Expo**](https://expo.dev/artifacts/eas/uOdPFS9jycb0p9JXxFpTyWs6f7BjJSyKpWnGbV6CFKQ.apk)
 
-Mở liên kết trên điện thoại Android, tải và cài đặt APK, rồi chọn **Dùng thử với dữ liệu mẫu**. Bản này chưa kết nối máy chủ nên các chức năng đăng ký, đăng nhập và đặt lịch trực tuyến chưa hoạt động.
+Mở liên kết trên điện thoại Android và cài đặt APK. Bản này kết nối với máy chủ MedCare trên Railway. Để thử trên hai điện thoại, bệnh nhân chọn **Tạo tài khoản**, chọn bác sĩ và gửi yêu cầu đặt lịch. Trên điện thoại còn lại, bác sĩ đăng nhập bằng tài khoản được cấp rồi xác nhận yêu cầu trong **Lịch khám**. Nếu đã cài bản cũ, chọn **Cập nhật** khi Android hỏi.
 
 ## Chạy trên điện thoại
 
