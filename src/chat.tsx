@@ -1,5 +1,5 @@
 import {useDirectory} from "./directory";
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useMemo, useRef, useState} from "react";
 import {ActivityIndicator, AppState, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, useWindowDimensions, View} from "react-native";
 import * as Picker from "expo-image-picker";
 import {removePickerCopy} from "./photo";
@@ -32,24 +32,26 @@ export function FloatingChat({visits,role}:{visits:ChatVisit[];role:Role}) {
   const {getDoctor} = useDirectory();
   const [open,setOpen] = useState(false);
   const [selected,setSelected] = useState<string | null>(null);
-  const threads = new Map<string,ChatVisit>();
-  for (const v of visits) {
-    if (v.canChat && v.threadId) threads.set(v.threadId,v);
-  }
+  const [onlyUnread,setOnlyUnread] = useState(false);
+  const threads = useMemo(()=>{
+    const result = new Map<string,ChatVisit>();
+    for (const v of visits) if (v.canChat && v.threadId) result.set(v.threadId,v);
+    return result;
+  },[visits]);
   const api = useApi();
   const [unread,setUnread] = useState<string[]>([]);
   const enabled = threads.size > 0;
   useEffect(()=>{
-    if (!enabled) return;
+    if (!enabled || selected) return;
     let live = true, timer:ReturnType<typeof setTimeout>;
     async function refresh() {
       try {
         if (chatVisible()) {
           const ids = await api<string[]>("chat/unread");
-          if (live) setUnread(ids);
+          if (live) setUnread(previous=>previous.length===ids.length && previous.every((id,i)=>id===ids[i]) ? previous : ids);
         }
       } catch { /* Keep the last known badges until the connection returns. */ }
-      finally { if (live) timer=setTimeout(refresh,3000); }
+      finally { if (live) timer=setTimeout(refresh,open ? 5000 : 15000); }
     }
     void refresh();
     return ()=>{live=false;clearTimeout(timer);};
@@ -61,6 +63,7 @@ export function FloatingChat({visits,role}:{visits:ChatVisit[];role:Role}) {
   return <>
     <Tap label={hasUnread?"Mở tin nhắn, có tin chưa đọc":"Mở tin nhắn"} onPress={()=>{
       setSelected(null);
+      setOnlyUnread(false);
       setOpen(true);
     }} style={{position:"absolute",bottom:14,right:16,width:54,height:54,borderRadius:27,
       backgroundColor:C.blue,alignItems:"center",justifyContent:"center",elevation:5,
@@ -71,7 +74,9 @@ export function FloatingChat({visits,role}:{visits:ChatVisit[];role:Role}) {
     {open && (active && selected ? <AppointmentChat key={selected} id={selected} role={role}
       recipient={recipientName(active,role,getDoctor)} close={()=>setSelected(null)}/> :
       <Dialog corner title="Cuộc trò chuyện" onClose={close}>
-        {[...threads].map(([id,v])=><Tap key={id} label={[recipientName(v,role,getDoctor),role==="patient" && v.patientName,unread.includes(id) && "có tin chưa đọc"].filter(Boolean).join(", ")} onPress={()=>setSelected(id)} style={[panel,{padding:12,gap:4}]}>
+        <Button variant="outline" label={onlyUnread ? "Hiện tất cả hội thoại" : "Chỉ hiện hội thoại chưa đọc"} onPress={()=>setOnlyUnread(!onlyUnread)}/>
+        {onlyUnread && !hasUnread && <T color={C.muted}>Bạn đã đọc hết tin nhắn.</T>}
+        {[...threads].filter(([id])=>!onlyUnread || unread.includes(id)).map(([id,v])=><Tap key={id} label={[recipientName(v,role,getDoctor),role==="patient" && v.patientName,unread.includes(id) && "có tin chưa đọc"].filter(Boolean).join(", ")} onPress={()=>setSelected(id)} style={[panel,{padding:12,gap:4}]}>
           {unread.includes(id) && <UnreadDot/>}
           <T bold={700}>{recipientName(v,role,getDoctor)}</T>
           {role==="patient" && !!v.patientName && <T size={13} color={C.muted}>{v.patientName}</T>}
@@ -116,9 +121,12 @@ export function AppointmentChat({id, role, recipient, close}: {
   const [loadError,setLoadError] = useState(""), [sendError,setSendError] = useState("");
   const pending = useRef(false), attempt = useRef<{text:string;image:string|null;request:string}|null>(null);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null), followLatest = useRef(true);
+  const [newBelow,setNewBelow] = useState(false);
   function merge(incoming:Message[]) {
     if (!incoming.length) return;
     setMessages(current => {
+      if (!current.length || current[current.length-1].id < incoming[0].id) return current.concat(incoming);
+      if (incoming[incoming.length-1].id < current[0].id) return incoming.concat(current);
       const byId = new Map(current.map(m=>[m.id,m]));
       for (const m of incoming) byId.set(m.id,m);
       return [...byId.values()].sort((a,b)=>a.id-b.id);
@@ -134,12 +142,13 @@ export function AppointmentChat({id, role, recipient, close}: {
         const batch = await api<Batch>(cursor === undefined ? path : path+"?after="+cursor);
         if (!active) return;
         if (cursor === undefined) setOlder(batch.more);
-        else if (batch.more) delay = 0;
+        else if (!followLatest.current && batch.messages.some(m=>m.sender!==role)) setNewBelow(true);
+        if (cursor !== undefined && batch.more) delay = 0;
         cursor = batch.messages.at(-1)?.id ?? cursor ?? 0;
         merge(batch.messages);
         setLoadError(""); setReady(true);
         received = Math.max(received,cursor);
-        if (received > acknowledged && chatVisible()) {
+        if (received > acknowledged && chatVisible() && followLatest.current) {
           await api(path+"?readThrough="+received,"PUT");
           acknowledged=received;
         }
@@ -192,6 +201,19 @@ export function AppointmentChat({id, role, recipient, close}: {
     } catch (e) { setSendError((e as Error).message); }
     finally { pending.current = false; setSending(false); }
   }
+  const messageRows = useMemo(()=>messages.map((m,i)=>{
+        const mine=m.sender===role, date=new Date(m.createdAt);
+        const showDate=!i || date.toDateString()!==new Date(messages[i-1].createdAt).toDateString();
+        return <View key={m.id} style={{gap:8}}>
+          {showDate && <T size={12} color={C.muted} style={{textAlign:"center"}}>{date.toLocaleDateString("vi-VN")}</T>}
+          <View style={{alignSelf:mine?"flex-end":"flex-start",maxWidth:"84%",borderRadius:18,
+            borderBottomLeftRadius:mine?18:4,borderBottomRightRadius:mine?4:18,paddingHorizontal:13,paddingVertical:8,gap:2,backgroundColor:mine?C.blue:"#E9EEF5"}}>
+            {!!m.hasImage && <ChatPhoto path={path+"?image="+m.id}/>}
+            {!!m.text && <T color={mine?"white":C.ink}>{m.text}</T>}
+            <T size={11} color={mine?"#E0EBFF":C.muted} style={{alignSelf:"flex-end"}}>{date.toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"})}</T>
+          </View>
+        </View>;
+      }),[messages,role,path]);
   const canSend = ready && !sending && !picking && (!!draft.trim() || !!image);
   return <Modal visible transparent animationType="fade" onRequestClose={close}>
     <KeyboardAvoidingView behavior={Platform.OS==="ios"?"padding":undefined}
@@ -208,25 +230,14 @@ export function AppointmentChat({id, role, recipient, close}: {
     <ScrollView ref={scroll} style={{flex:1,backgroundColor:"#F8FAFD"}}
       contentContainerStyle={{gap:8,padding:14,flexGrow:1}} keyboardShouldPersistTaps="handled"
       onLayout={()=>{if(followLatest.current) scroll.current?.scrollToEnd({animated:false});}}
-      onScroll={({nativeEvent:e})=>{followLatest.current=e.contentOffset.y+e.layoutMeasurement.height>=e.contentSize.height-40;}}
+      onScroll={({nativeEvent:e})=>{followLatest.current=e.contentOffset.y+e.layoutMeasurement.height>=e.contentSize.height-40; if (followLatest.current) setNewBelow(false);}}
       scrollEventThrottle={100} onContentSizeChange={()=>{if(followLatest.current) scroll.current?.scrollToEnd({animated:false});}}>
       {older && <Button variant="outline" label="Xem tin nhắn trước" disabled={loadingOlder} onPress={earlier}/>}
       {!ready && !loadError && <ActivityIndicator color={C.blue}/>}
       {ready && !messages.length && <View style={{flex:1,justifyContent:"center",alignItems:"center"}}><T color={C.muted}>Chưa có tin nhắn.</T></View>}
-      {messages.map((m,i)=>{
-        const mine=m.sender===role, date=new Date(m.createdAt);
-        const showDate=!i || date.toDateString()!==new Date(messages[i-1].createdAt).toDateString();
-        return <View key={m.id} style={{gap:8}}>
-          {showDate && <T size={12} color={C.muted} style={{textAlign:"center"}}>{date.toLocaleDateString("vi-VN")}</T>}
-          <View style={{alignSelf:mine?"flex-end":"flex-start",maxWidth:"84%",borderRadius:18,
-            borderBottomLeftRadius:mine?18:4,borderBottomRightRadius:mine?4:18,paddingHorizontal:13,paddingVertical:8,gap:2,backgroundColor:mine?C.blue:"#E9EEF5"}}>
-            {!!m.hasImage && <ChatPhoto path={path+"?image="+m.id}/>}
-            {!!m.text && <T color={mine?"white":C.ink}>{m.text}</T>}
-            <T size={11} color={mine?"#E0EBFF":C.muted} style={{alignSelf:"flex-end"}}>{date.toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"})}</T>
-          </View>
-        </View>;
-      })}
+      {messageRows}
     </ScrollView>
+    {newBelow && <Button variant="soft" label="Xem tin nhắn mới" onPress={()=>{followLatest.current=true;setNewBelow(false);scroll.current?.scrollToEnd({animated:true});}}/>}
     <Problem message={sendError}/>
     {image && <View style={[row,{paddingHorizontal:12,gap:8}]}>
       <Image accessibilityLabel="Ảnh chuẩn bị gửi" source={{uri:image}} resizeMode="contain" style={{width:72,height:72}}/>

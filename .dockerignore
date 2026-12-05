@@ -4,3 +4,15 @@
 server/*.test.cjs
 !shared/
 !shared/catalog.json
+!package*.json
+!app.json
+!App.tsx
+!index.ts
+!tsconfig.json
+!metro.config.js
+!src/
+!src/**
+!assets/
+!assets/**
+!scripts/
+!scripts/offline.cjs

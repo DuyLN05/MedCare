@@ -127,7 +127,7 @@ type AppointmentNotice = {
 } & ({kind: "completed"} | {kind: "rescheduled"; previousDate: string; previousTime: string});
 
 function Shell() {
-  const {doctors,getDoctor} = useDirectory();
+  const {doctors,listedDoctors,getDoctor} = useDirectory();
   const { session, signOut } = useAccount();
   const { large } = useReading();
   const api = useApi();
@@ -176,13 +176,18 @@ function Shell() {
     [vaultAction, setVaultAction] = useState<VaultAction>("all");
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null),
     syncId = useRef(0);
+  const cachedAppointments = useRef<string | null>(null);
   function applyList(list: Appointment[]) {
     syncId.current++;
-    setAppointments(list);
     setOnline(true);
-    writeKV(scoped(session, "appointments"), JSON.stringify(list)).catch(() =>
-      setWarning("Chưa thể lưu bản lịch hẹn ngoại tuyến."),
-    );
+    const encoded = JSON.stringify(list);
+    if (encoded === cachedAppointments.current) return;
+    cachedAppointments.current = encoded;
+    setAppointments(list);
+    writeKV(scoped(session, "appointments"), encoded).catch(() => {
+      if (cachedAppointments.current === encoded) cachedAppointments.current = null;
+      setWarning("Chưa thể lưu bản lịch hẹn ngoại tuyến.");
+    });
   }
   async function sync() {
     const run = ++syncId.current;
@@ -206,7 +211,7 @@ function Shell() {
   useEffect(() => {
     if (!hydrated) return;
     const timer = setInterval(() => {
-      if (AppState.currentState === "active" || (Platform.OS === "web" && !document.hidden)) void sync();
+      if (Platform.OS === "web" ? !document.hidden : AppState.currentState === "active") void sync();
     }, 30000);
     const subscription = AppState.addEventListener("change", state => {
       if (state === "active") void sync();
@@ -225,7 +230,10 @@ function Shell() {
         if (!mounted) return;
         if (m) setMembers(JSON.parse(m));
         if (f) setFavorites(JSON.parse(f));
-        if (a) setAppointments(JSON.parse(a));
+        if (a) {
+          setAppointments(JSON.parse(a));
+          cachedAppointments.current = a;
+        }
       } catch {
         if (mounted) setWarning("Chưa đọc được dữ liệu đã lưu trên thiết bị.");
       }
@@ -355,15 +363,13 @@ function Shell() {
     );
   }
   const activeFilters = Number(specialty !== "Tất cả") + Number(rating > 0);
-  const visibleDocs = doctors.filter((d) =>
-    page === "favorites"
-      ? favorites.includes(d.id)
-      : (specialty === "Tất cả" || d.specialty === specialty) &&
-        d.rating >= rating &&
-        folded([d.name, d.specialty, d.clinic].join(" ")).includes(
-          folded(query),
-        ),
-  );
+  const visibleDocs = useMemo(() => {
+    if (page === "favorites") return doctors.filter(d=>favorites.includes(d.id));
+    if (page !== "doctors") return [];
+    const term = folded(query);
+    return listedDoctors.filter(d=>(specialty === "Tất cả" || d.specialty === specialty) &&
+      d.rating >= rating && (!term || folded([d.name,d.specialty,d.clinic].join(" ")).includes(term)));
+  },[page,doctors,listedDoctors,favorites,specialty,rating,query]);
   const completedVisits = useMemo(() => appointments.filter(a => a.status === "completed"), [appointments]);
   const visibleAppointments = appointments.filter((a) =>
     listTab === "Sắp tới"
@@ -993,7 +999,7 @@ export default function App() {
     InterMedium: require("@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf"),
     InterBold: require("@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf"),
   });
-  if (!fonts && !errorFont)
+  if (Platform.OS !== "web" && !fonts && !errorFont)
     return (
       <View
         style={{

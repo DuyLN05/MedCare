@@ -60,7 +60,7 @@ export type VaultAction = "all" | "rx" | "camera";
 const providerLabel = (d: Doctor) => d.title + ". " + d.name + " · " + d.clinic;
 
 function ProviderFields({record,onChange}:{record:HealthRecord;onChange:(clinic:string,specialty:string,doctorId?:string)=>void}) {
-  const {doctors} = useDirectory();
+  const {doctors,listedDoctors} = useDirectory();
   const [open,setOpen] = useState<"specialty" | "doctor" | null>(null);
   const doctor = doctors.find(d => d.id === record.doctorId || record.clinic.startsWith(d.title + ". " + d.name + " · "));
   const specialty = doctor?.specialty ?? record.specialty ?? "";
@@ -94,7 +94,7 @@ function ProviderFields({record,onChange}:{record:HealthRecord;onChange:(clinic:
       specialties.map(({name})=><Chip key={name} label={name} selected={name===specialty}
         onPress={()=>name===specialty ? setOpen(null) : choose(name)}/>))}
     {selector("doctor","Bác sĩ",doctor ? doctor.title+". "+doctor.name : specialty ? "Chọn bác sĩ" : "Chọn chuyên khoa trước",<>
-      {doctors.filter(d=>d.specialty===specialty).map(d=><Chip key={d.id} label={d.title+". "+d.name}
+      {listedDoctors.filter(d=>d.specialty===specialty).map(d=><Chip key={d.id} label={d.title+". "+d.name}
         selected={doctor?.id===d.id} onPress={()=>choose(specialty,d)}/>)}
       {doctor && <Button variant="outline" label="Bỏ chọn bác sĩ" onPress={()=>choose(specialty)}/>}
     </>,!specialty)}

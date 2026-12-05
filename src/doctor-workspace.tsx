@@ -191,7 +191,7 @@ export function DoctorWorkspace(){
  const [tab,setTab]=useState<Tab>("visits"),[filter,setFilter]=useState<Filter>("Chờ xác nhận"),[visits,setVisits]=useState<DoctorVisit[]>([]),[selected,setSelected]=useState<DoctorVisit|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[loaded,setLoaded]=useState(false);
  const sequence=useRef(0);
  const refresh=useCallback(async()=>{const seq=++sequence.current;setLoading(true);try{const list=await api<DoctorVisit[]>("doctor/appointments");if(seq===sequence.current){setVisits(list);setLoaded(true);setError("")}}catch(e){if(seq===sequence.current)setError((e as Error).message)}finally{if(seq===sequence.current)setLoading(false)}},[api]);
- useEffect(()=>{if(tab!=="visits")return;void refresh();const timer=setInterval(()=>{if(AppState.currentState==="active"||(Platform.OS==="web"&&!document.hidden))void refresh()},30000);const sub=AppState.addEventListener("change",s=>{if(s==="active")void refresh()});return()=>{clearInterval(timer);sub.remove();sequence.current++}},[refresh,tab]);
+ useEffect(()=>{if(tab!=="visits")return;void refresh();const timer=setInterval(()=>{if(Platform.OS==="web" ? !document.hidden : AppState.currentState==="active")void refresh()},30000);const sub=AppState.addEventListener("change",s=>{if(s==="active")void refresh()});return()=>{clearInterval(timer);sub.remove();sequence.current++}},[refresh,tab]);
  const scroll=useRef<React.ComponentRef<typeof ScrollView>>(null);
  function go(key:Tab){setTab(key);setSelected(null);scroll.current?.scrollTo({y:0,animated:false})}
  function update(list:DoctorVisit[]){sequence.current++;setVisits(list);setLoaded(true);setLoading(false);setError("")}
