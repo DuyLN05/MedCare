@@ -1,0 +1,6 @@
+**
+!server/
+!server/*.cjs
+server/*.test.cjs
+!shared/
+!shared/catalog.json
