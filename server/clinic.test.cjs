@@ -21,7 +21,8 @@ test("profile admin edits reach the mobile directory and preserve concurrent cha
   const login = password => fetch(root+"admin/login",{method:"POST",body:JSON.stringify({email,password})});
   assert.equal((await login("wrong")).status,401);
   const admin = {Authorization:"Bearer "+(await (await login(password)).json()).token};
-  const patient = {Authorization:"Bearer "+randomBytes(32).toString("hex")};
+  const account=await fetch(root+"auth/register",{method:"POST",body:JSON.stringify({name:"Test",email:"directory@example.test",password:randomBytes(16).toString("hex")})});
+  const patient = {Authorization:"Bearer "+(await account.json()).token};
   const url = root+"admin/profiles";
   assert.equal((await fetch(url,{headers:patient})).status,401);
   const {profiles} = await (await fetch(url,{headers:admin})).json();
@@ -133,7 +134,7 @@ test("assistant coordination, patient consent and doctor completion", async (t) 
   assert.equal((await call(path,"PUT",doctor)).status,403);
   assert.equal((await call("assistant/schedule?doctor=anh&date="+dateKey(),"GET",assistant)).status,403);
   const snapshot=await (await call("assistant/schedule"+q,"GET",assistant)).json();
-  assert.deepEqual(Object.keys(snapshot.visits[0]).sort(),["id","patientName","status","doctor","date","time","contact","closed","canAbsent"].sort());
+  assert.deepEqual(Object.keys(snapshot.visits[0]).sort(),["id","patientName","status","doctor","date","time","contact","closed","canAbsent","payment"].sort());
   for(const endpoint of ["doctor/appointments","appointments","appointments/"+visit.id+"/result",chatPath])
     assert.equal((await call(endpoint,"GET",assistant)).status,403);
   for(const token of [doctor,patient])assert.equal((await schedule("appointments/"+visit.id+"/check-in",{},token)).status,403);
@@ -141,11 +142,13 @@ test("assistant coordination, patient consent and doctor completion", async (t) 
   assert.equal((await change("check-in")).status,404);
   assert.equal((await call(appointmentPath+"/start","PUT",doctor)).status,409);
   assert.equal((await change("confirm")).status,200);
-  assert.equal((await call("appointments/"+visit.id,"DELETE",patient)).status,409);
+  assert.equal((await current()).status,"awaiting_payment");
+  const checkout=await (await call("payments/"+visit.id+"/checkout","POST",patient)).json();
+  assert.equal((await call("payments/"+visit.id+"/resolve","POST",patient,{...checkout,outcome:"success"})).status,200);
   assert.equal((await current()).status,"confirmed");
   assert.equal((await change("confirm")).status,200);
   const confirmed=await (await call("appointment-notices","GET",patient)).json();
-  assert.equal(confirmed.kind,"confirmed");
+  assert.equal(confirmed.event,"paid");
   assert.equal(confirmed.time,body.time);
   assert.equal(await (await call("appointment-notices/"+confirmed.id,"DELETE",patient)).json(),null);
   assert.equal((await change("absent")).status,409);
@@ -227,13 +230,9 @@ test("assistant coordination, patient consent and doctor completion", async (t) 
   const proposed=await (await schedule("appointments/"+second.id+"/propose",{...move,time:"15:00",previousProposalId:null})).json();
   const race=proposed.visits.find(v=>v.id===second.id).proposal;
   const [cancel,accept]=await Promise.all([call("appointments/"+second.id,"DELETE",patient),answer(race.id,"accept")]);
-  assert.deepEqual([cancel.status,accept.status].sort(),[200,409]);
-  if(accept.status===200){
-    const notification=await inboxFor(patient);
-    assert.equal(notification.kind,"confirmed");
-    await call("appointment-notices/"+notification.id,"DELETE",patient);
-  }
-  assert.equal((await schedule("appointments/"+second.id+"/confirm")).status,accept.status===200?200:409);
+  assert.equal(cancel.status,200);
+  assert.ok([200,409].includes(accept.status));
+  assert.equal((await schedule("appointments/"+second.id+"/confirm")).status,409);
   const oldFixture=new DatabaseSync(filename);
   oldFixture.prepare("INSERT INTO appointments SELECT ?,owner,doctor,?,time,member,?,? FROM appointments WHERE id=?").run("missed",dateKey(-1),"confirmed","missed",visit.id);
   oldFixture.close();

@@ -1,47 +1,38 @@
-# Thanh toán lịch khám bằng VNPay Sandbox
+# Đặt cọc mô phỏng MedCare
 
-## Cấu hình và chạy
+Đây là môi trường thanh toán mô phỏng phục vụ trình diễn đồ án. Không có giao dịch tiền thật được thực hiện.
 
-1. Đăng ký merchant thử nghiệm với VNPay. Đặt ba biến môi trường trên tiến trình máy chủ. `VNP_TMN_CODE` là mã terminal Sandbox, `VNP_HASH_SECRET` là khóa ký của terminal, `MEDCARE_PUBLIC_ORIGIN` là origin HTTPS công khai của máy chủ thử nghiệm, ví dụ `https://medcare-test.example.org`. Không thêm tiền tố `EXPO_PUBLIC_` cho khóa ký. Bộ kết nối cố định các endpoint Sandbox.
-2. Đăng ký URL IPN với VNPay là `https://medcare-test.example.org/api/payments/ipn`. Return URL là `https://medcare-test.example.org/api/payments/return`. Thay tên miền bằng máy chủ Sandbox thực tế. Trình duyệt quay về mục Lịch hẹn. Máy chủ xác minh IPN kể cả khi bệnh nhân đã đóng trình duyệt.
-3. Dùng database thử riêng qua `MEDCARE_DATA_DIR` và các biến đăng nhập quản trị hiện có. Chạy `npm run build:web` rồi `npm run api`. Khi dùng file .env.local cho bản web đã build, chạy `node --env-file=.env.local server/start.cjs` để Node nạp file. Expo phát triển dùng `npx expo start --web`.
-4. Mở **Quản trị → Thanh toán**, chọn bác sĩ và lưu phí tính bằng đồng. Giá mặc định 0 giữ luồng gửi yêu cầu hiện có. Giá từ 5.000 đồng kích hoạt đặt lịch trả trước. Nếu thiếu cấu hình cổng, yêu cầu giữ chỗ có phí sẽ báo lỗi và được rollback.
-5. Dùng bác sĩ có ca khám được công bố. Đăng nhập bằng bệnh nhân thử nghiệm, chọn giờ, xem phí, bấm **Giữ chỗ và thanh toán → Thanh toán qua VNPay**. Chỉ dùng phương tiện thanh toán thử nghiệm do VNPay cung cấp. Xem kết quả tại **Lịch hẹn → Lịch sử giao dịch**.
+## Chạy thử
 
-## Quy tắc của bản thử nghiệm
+1. Cài phụ thuộc bằng `npm ci` với Node.js 22.13 trở lên. Chạy `npm run build:web`, sau đó `npm run payments:demo`. Mở [MedCare cục bộ](http://127.0.0.1:3002). Máy chủ demo tạo SQLite riêng và lịch làm việc mẫu cho bác sĩ Nguyễn Minh Châu.
+2. Đăng nhập bằng tài khoản bệnh nhân thử trong README. Chọn bác sĩ, người khám, BHYT nếu có, ngày và giờ. Bấm **Gửi yêu cầu đặt lịch**.
+3. Trong một phiên khác, trợ lý của bác sĩ mở **Chờ xác nhận**, kiểm tra lịch và duyệt. Bệnh nhân nhận thông báo, mở chi tiết lịch và chọn **Mở thanh toán mô phỏng**.
+4. Thử lần lượt **Giả lập thanh toán thất bại**, **Thử thanh toán lại**, **Hủy thanh toán** và cuối cùng **Thanh toán thành công (Demo)**. Mỗi lần mở lại sau một kết quả sẽ có mã giao dịch mới. Xem **Lịch hẹn → Lịch sử giao dịch**.
+5. Để thử hết hạn, duyệt một lịch khác rồi chờ 15 phút. Backend kiểm tra hạn theo giờ máy chủ trước khi phục vụ API và dọn lịch định kỳ mỗi 30 giây. Khung giờ đã giải phóng có thể đặt lại nếu vẫn mở và đủ nhân lực.
 
-- Giữ chỗ tối đa 15 phút và không quá giờ bắt đầu khám. Index duy nhất bảo vệ cả chỗ của bác sĩ và người khám. Giá được chốt lúc tạo giao dịch. Máy chủ kiểm tra lại giá đã hiển thị, ca làm, giờ bận và dữ liệu giá ký từ cổng.
-- IPN thành công ghi nhận đã thanh toán và đưa lịch vào hàng chờ trợ lý xác nhận khi giữ chỗ còn hiệu lực. Nếu cổng báo thu tiền sau khi chỗ đã giải phóng hoặc ca đã đóng, tiền vào hàng chờ hoàn để quản trị viên xử lý. IPN thất bại hoặc hết hạn giải phóng chỗ. Tiến trình máy chủ dọn giữ chỗ định kỳ và trước khi xử lý API.
-- Bệnh nhân có thể hủy lịch chờ thanh toán hoặc chờ xác nhận trước giờ khám. Khi trợ lý đã xác nhận lịch, bệnh nhân chỉ có thể liên hệ phòng khám để đề nghị đổi giờ. Nếu hủy trước ít nhất 24 giờ, bệnh nhân mở lịch đã hủy và bấm **Yêu cầu hoàn tiền**. Nếu hủy muộn hơn hoặc vắng mặt, phí được giữ lại. Đây là quy tắc sản phẩm cho Sandbox.
-- Quản trị viên kiểm tra yêu cầu và gửi lệnh hoàn toàn bộ. Trường hợp mất phản hồi hoặc trạng thái chưa kết thúc, hệ thống lưu mã yêu cầu để tránh gửi lệnh hoàn lần hai. Có thể nhập phản hồi hoàn tiền JSON có chữ ký của VNPay tại **Đối soát phản hồi VNPay**. Chỉ bằng chứng hợp lệ đúng giao dịch, số tiền và trạng thái mới kết thúc hoàn tiền.
-- Thực thu là tổng tiền cổng đã xác nhận trừ tiền đã hoàn thành công. Khoản đang chờ hoàn vẫn được tính vào thực thu. Trợ lý xem giao dịch của bác sĩ được phân công trong **Tất cả**, lọc theo tình trạng thanh toán và dùng thao tác vắng mặt hiện có sau thời hạn cho phép.
-- Thông báo giao dịch và nhắc lịch hiển thị trong ứng dụng khi đồng bộ. Có hai mốc nhắc lịch xác nhận là 24 giờ và 1 giờ trước buổi khám. Nếu lần đầu mở ứng dụng trong giờ cuối, chỉ hiển thị nhắc lịch gần nhất. Ứng dụng chưa gửi nhắc lịch bên ngoài qua SMS hoặc push.
+## Quyết toán và hoàn cọc
 
-## SQLite và API
+Mức cọc mặc định là 150.000 VNĐ. Quản trị viên vào **/admin → Thanh toán** để chỉnh mức cọc và số giờ cần duyệt hủy. Mỗi lịch lưu chính sách tại thời điểm đặt.
 
-Bổ sung các bảng `visit_fees`, `payments`, `payment_events`, `payment_reads`, hai index giữ chỗ trên `appointments` và index tìm giao dịch hết hạn. Dữ liệu lịch trước khi bật phí vẫn dùng quy trình cũ. Trạng thái giữ chỗ thuộc lịch hẹn. Thu tiền, hết hạn, yêu cầu hoàn và hoàn tất thuộc bản ghi thanh toán. Nhật ký lưu mã tham chiếu, loại thao tác, chủ thể và thời gian.
+Bệnh nhân hủy trước giờ khám được hoàn toàn bộ cọc mô phỏng. Theo mặc định, yêu cầu gửi trong vòng 24 giờ trước giờ khám cần trợ lý duyệt. Ngoài khoảng đó, hệ thống hủy lịch và ghi nhận khoản chờ hoàn ngay. Trợ lý được phân công hoặc quản trị viên xác nhận hoàn mô phỏng. Hủy một lần thanh toán trong thời hạn giữ chỗ vẫn cho phép thử lại.
 
-Bệnh nhân lấy phí qua `GET /api/payment-quote?doctor=...`, gửi giá đã xem bằng `expectedAmount` trong API tạo lịch, mở cổng qua `POST /api/payments/:appointment/checkout` và yêu cầu hoàn qua `POST /api/payments/:appointment/refund`. API lịch hiện có trả trạng thái giao dịch theo quyền của người gọi.
+Sau khi bác sĩ lưu kết quả khám, quản trị viên mở giao dịch đã thu và nhập tổng chi phí, số tiền BHYT chi trả và mã đối chiếu quyền lợi đã xác minh. Việc xác minh trong đồ án được thực hiện thủ công. Hệ thống trừ BHYT trước, trừ cọc vào phần bệnh nhân phải trả, sau đó ghi số dư cần hoàn hoặc số tiền còn thiếu. Ví dụ, chi phí 500.000 VNĐ, BHYT chi trả 420.000 VNĐ, cọc 150.000 VNĐ thì bệnh nhân còn phải trả 0 VNĐ và được hoàn 70.000 VNĐ.
 
-Quản trị dùng `GET /api/admin/payments`, `PUT /api/admin/payments/fee`, `POST /api/admin/payments/:ref/refund` và `POST /api/admin/payments/:ref/reconcile`.
+## Dữ liệu SQLite
 
-## Tệp triển khai và kiểm thử
+| Bảng | Nội dung |
+|---|---|
+| `deposit_policy`, `deposit_orders` | Chính sách, điều kiện từng lịch, thời hạn và yêu cầu hủy |
+| `payments`, `mock_attempts` | Một mã cho mỗi lần thử, số tiền, phương thức, kết quả và thời điểm |
+| `payment_events`, `payment_reads` | Nhật ký xử lý, hoàn cọc và thông báo đã đọc |
+| `visit_bills` | Chi phí, BHYT xác minh, số đã đối trừ, còn thiếu và cần hoàn |
 
-- Máy chủ và SQLite nằm trong `server/payments.cjs`, `server/api.cjs`, `server/clinic.cjs`, `server/coordination.cjs`.
-- Giao diện nằm trong `App.tsx`, `src/booking.tsx`, `src/model.ts`, `src/assistant-workspace.tsx`, `src/doctor-calendar.tsx`, `server/profile-admin/index.html` và `server/profile-admin/profile.js`.
-- Chạy `npm run typecheck`, `npm test` và `npm run build:web`. Bộ test máy chủ trong `server/payments.test.cjs` dùng SQLite trong RAM, khóa ký ngẫu nhiên và phản hồi nhà cung cấp cục bộ.
-- Sau khi build, chạy `node --test scripts/payments-web.test.cjs` với Playwright Chromium. Có thể đặt `MEDCARE_PLAYWRIGHT` trỏ tới module Playwright và `MEDCARE_BROWSER` trỏ tới Edge hoặc Chromium. Test dùng DB tạm, chặn điều hướng tại miền Sandbox và kiểm tra giá trị đơn hàng. Giao dịch thật với merchant Sandbox cần được kiểm tra riêng sau khi có terminal và URL IPN công khai.
+Backend xác thực chủ lịch, phiên thanh toán do máy chủ cấp, trạng thái và thời hạn trong giao dịch SQLite. Gửi lại cùng kết quả trả về trạng thái hiện có. Một lịch chỉ có một lần thu thành công. Lịch sử cũ được giữ lại khi nâng cấp. Lịch đang ở bước thanh toán của quy trình cũ được đưa về hàng chờ duyệt.
 
-Tham khảo [kết nối thanh toán VNPay](https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html) và [API hoàn tiền](https://sandbox.vnpayment.vn/apis/docs/truy-van-hoan-tien/querydr%26refund.html).
+## Android
 
-## Trình diễn trên APK bằng chế độ mô phỏng
+Dự án dùng Expo và hồ sơ EAS `demo` với package `vn.medcare.student.demo`. Cài APK bằng cách mở tệp trên Android hoặc chạy `adb install -r release/MedCare-Mock-Payment.apk` khi đã kết nối thiết bị. Mở **MedCare Demo** và đăng nhập. APK sử dụng HTTPS của backend Railway đã cấu hình. Có thể đổi sang một máy chủ HTTPS khác qua `MEDCARE_DEMO_API_URL` khi build. Để kiểm tra đường truyền, mở `/api/payment-mode` trên cùng máy chủ bằng điện thoại, sau đó thực hiện luồng trên trong ứng dụng.
 
-1. Tạo APK **MedCare Demo** bằng `npx eas-cli build --platform android --profile demo`, tải và cài APK do EAS trả về. Bản này dùng package `vn.medcare.student.demo` riêng.
-2. Trên máy tính, chạy `npm run payments:demo`. Máy chủ mặc định lắng nghe ở `127.0.0.1:3002`, tạo SQLite `.medcare/payment-simulation.sqlite` và chuẩn bị bác sĩ Nguyễn Minh Châu với phí mẫu 150.000 đồng cùng lịch khám hằng ngày.
-3. Bật **Gỡ lỗi USB** trên điện thoại, kết nối cáp, chấp nhận kết nối với máy tính rồi chạy `adb reverse tcp:3002 tcp:3002` bằng Android Platform Tools. Giữ máy chủ và kết nối USB trong buổi demo. Có thể mở `http://localhost:3002` trên máy tính để tập trước sau `npm run build:web`.
-4. Trong APK, đăng nhập bằng **benhnhan@example.test** và mật khẩu **benhnhan123**. Chọn bác sĩ Nguyễn Minh Châu, chọn một giờ còn trống rồi bấm **Giữ chỗ và thanh toán**.
-5. Trong mục **Mô phỏng · Không thu tiền**, thử **Thất bại**, đặt lại cùng giờ, chọn **Hết hạn**, rồi đặt lại và chọn **Thành công**. Hai lựa chọn đầu giải phóng chỗ ngay. Lựa chọn cuối ghi nhận đã thanh toán. Trợ lý mở **Lịch hẹn bệnh nhân → Chờ xác nhận** để duyệt lịch. Có thể xem kết quả trong **Lịch hẹn → Lịch sử giao dịch**.
+## Kiểm thử
 
-Nếu sử dụng máy chủ demo HTTPS riêng, đặt `MEDCARE_DEMO_API_URL` trong cấu hình môi trường build demo trước khi tạo APK. Máy chủ đó cần chạy chế độ mô phỏng với database riêng. Để nhận kết nối qua reverse proxy trên máy chủ, đặt `MEDCARE_BIND_HOST` và `PORT` phù hợp. Cách này cho phép trình diễn trên điện thoại qua Internet.
-
-Máy chủ xác thực người sở hữu và chỉ cho đổi trạng thái một lần khi đang giữ chỗ. Các giao dịch mô phỏng có tiền tố `demo-`; đường dẫn mô phỏng bị tắt ở chế độ VNPay và giao dịch mô phỏng không tính vào thực thu. Kiểm thử giao diện bằng `node --test scripts/payment-simulation-web.test.cjs` với môi trường Playwright như trên.
+Chạy `npm test`, `npm run typecheck` và `npm run build:web`. Sau khi build web, chạy `node --test scripts/payment-simulation-web.test.cjs scripts/payments-web.test.cjs scripts/workflow-web.test.cjs` với Playwright và Chromium. Có thể đặt `MEDCARE_PLAYWRIGHT` và `MEDCARE_BROWSER` tới bản cài trên máy.

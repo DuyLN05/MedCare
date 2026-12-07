@@ -8,8 +8,14 @@
 <nav class="switcher" aria-label="Quản lý phòng khám"><button id="doctorsTab" aria-controls="directory" aria-pressed="true">Hồ sơ bác sĩ</button><button id="staffTab" aria-controls="staffArea" aria-pressed="false">Định mức nhân lực</button><button id="financeTab" aria-controls="financeArea" aria-pressed="false">Thanh toán</button></nav>
 <section hidden id="financeArea"><div class="heading"><h1>Thanh toán</h1><button id="reloadFinance">Làm mới</button></div>
 <div class="finance-layout">
-  <div class="revenue-card"><h2>Thực thu</h2><strong id="netRevenue">—</strong></div>
+  <div class="revenue-card"><h2>Tiền cọc mô phỏng sau hoàn</h2><strong id="netRevenue">—</strong></div>
 
+  <section class="staff-panel"><h2>Chính sách đặt cọc mô phỏng</h2>
+  <p>Không phát sinh giao dịch tiền thật. Chính sách mới áp dụng cho các lịch đặt sau khi lưu.</p>
+  <form id="depositPolicy"><div class="pair"><label>Tiền cọc (VNĐ)<input required type="number" min="1" max="999999999" id="depositAmount"></label>
+  <label>Duyệt yêu cầu hủy trong vòng (giờ trước khám)<input required type="number" min="0" max="720" id="reviewHours"></label></div>
+  <p>Hủy trước giờ khám được hoàn toàn bộ cọc. Trong khoảng cần duyệt, trợ lý xử lý yêu cầu hủy trước khi hoàn.</p>
+  <button class="primary">Lưu chính sách</button></form></section>
   <section class="staff-panel"><div class="finance-title"><h2>Danh sách giao dịch</h2><span id="transactionCount"></span></div><div id="transactions"></div></section>
   <details class="staff-panel finance-ledger"><summary>Nhật ký giao dịch</summary><div id="ledger"></div></details>
 </div><p role="status" id="financeMessage"></p></section>

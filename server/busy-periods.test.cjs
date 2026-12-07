@@ -39,6 +39,8 @@ test("busy periods use server time, partial overlap, ownership and independent l
   const pendingOnly=(await save({...range,request:"pending-only",version:waiting.version})).periods[0];
   await call("assistant/busy/"+pendingOnly.id+query,"DELETE",assistant);
   await schedule("appointments/"+a.id+"/confirm");
+  const checkout=await call("payments/"+a.id+"/checkout","POST",patient);
+  await call("payments/"+a.id+"/resolve","POST",patient,{...checkout,outcome:"success"});
   await save({...range,version:waiting.version},409);
   const usual=await preview(range);
   assert.equal(usual.nearest.id,a.id);

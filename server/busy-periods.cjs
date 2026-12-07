@@ -28,7 +28,7 @@ function busyPeriods(db,{dateKey,validDate}){
   const affected=db.prepare(`SELECT MAX(i.urgent) AS urgent FROM busy_impacts i JOIN busy_periods b ON b.id=i.period
     WHERE i.appointment=? AND b.withdrawn=0 AND b.date=? AND ?<b.endTime AND time(?, '+' || ? || ' minutes')>b.startTime||':00'`);
   function flags(v){
-    if(!["pending","confirmed"].includes(v.status))return {};
+    if(!["awaiting_payment","pending","confirmed"].includes(v.status))return {};
     const {urgent}=affected.get(v.id,v.date,v.time,v.time,slotMinutes);
     return urgent===null?{}:{affected:true,urgent:!!urgent};
   }
@@ -40,7 +40,7 @@ function busyPeriods(db,{dateKey,validDate}){
     if(b<=now)reject(409,"Khoảng bận đã kết thúc.");
     const intersects=time=>{const c=instant(date,time);return overlaps(a,b,c,c+slotMinutes*60000)};
     if(!practice.workTimes(doctor,date).some(intersects))reject(400,"Khoảng bận nằm ngoài lịch làm việc.");
-    const visits=db.prepare("SELECT id,date,time,status,patientName FROM clinic_visits WHERE doctor=? AND date=? AND status IN ('pending','confirmed') ORDER BY time,id")
+    const visits=db.prepare("SELECT id,date,time,status,patientName FROM clinic_visits WHERE doctor=? AND date=? AND status IN ('awaiting_payment','pending','confirmed') ORDER BY time,id")
       .all(doctor,date).filter(v=>instant(date,v.time)>now && intersects(v.time))
       .map(v=>({...v,urgent:v.status==="confirmed" && instant(date,v.time)-now<leadHours*3600000}));
     const confirmed=visits.filter(v=>v.status==="confirmed").length;
@@ -86,7 +86,7 @@ function busyPeriods(db,{dateKey,validDate}){
       const id=db.prepare("INSERT INTO busy_periods(doctor,date,startTime,endTime,reason,request) VALUES(?,?,?,?,?,?)")
         .run(row.doctor,row.date,row.time,endTime,row.reason,"legacy:"+row.id).lastInsertRowid;
       if(begin>now){
-        const visits=db.prepare("SELECT id,status FROM clinic_visits WHERE doctor=? AND date=? AND time=? AND status IN ('pending','confirmed')").all(row.doctor,row.date,row.time);
+        const visits=db.prepare("SELECT id,status FROM clinic_visits WHERE doctor=? AND date=? AND time=? AND status IN ('awaiting_payment','pending','confirmed')").all(row.doctor,row.date,row.time);
         for(const v of visits)db.prepare("INSERT INTO busy_impacts VALUES(?,?,?)").run(id,v.id,Number(v.status==="confirmed" && begin-now<leadHours*3600000));
       }
     }

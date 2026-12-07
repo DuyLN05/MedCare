@@ -49,4 +49,4 @@ if(require.main===module){
  const selected = process.argv.includes("--patient") ? [patient, assistant, ...profiles] : profiles;
  try{provisionProfiles(db, selected);console.log("Tài khoản thử: "+selected.map(d=>d.email).join(", "))}finally{db.close()}
 }
-module.exports={ensurePreviewAccounts,provisionDemoDoctors,profiles};
+module.exports={ensurePreviewAccounts,provisionDemoDoctors,profiles,assistant};

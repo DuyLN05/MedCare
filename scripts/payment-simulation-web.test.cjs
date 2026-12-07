@@ -3,66 +3,43 @@ const {spawn}=require("node:child_process"),{once}=require("node:events");
 const {mkdtempSync,rmSync,existsSync}=require("node:fs"),{tmpdir}=require("node:os"),{join}=require("node:path");
 const {chromium}=require(process.env.MEDCARE_PLAYWRIGHT || "playwright");
 
-test("payment simulation: three outcomes on a phone viewport without VNPay", {timeout:90000},async t=>{
+test("payment simulation: three outcomes on a phone viewport with assistant approval", {timeout:90000},async t=>{
   const dir=mkdtempSync(join(tmpdir(),"medcare-demo-pay-"));
   const now="2026-12-07T07:00:00+07:00";
   const server=spawn(process.execPath,["-e",'Date.now=()=>Date.parse(process.env.TEST_NOW);require("./scripts/payment-demo.cjs").startPaymentDemo()'],{
-    env:{...process.env,MEDCARE_DATA_DIR:dir,PORT:"0",TEST_NOW:now,VNP_HASH_SECRET:"",VNP_TMN_CODE:"",MEDCARE_PUBLIC_ORIGIN:""},stdio:["ignore","pipe","inherit"]});
+    env:{...process.env,MEDCARE_DATA_DIR:dir,PORT:"0",TEST_NOW:now,MEDCARE_CHAU_PASSWORD_ROTATION:""},stdio:["ignore","pipe","inherit"]});
   t.after(async()=>{const stopped=once(server,"close");server.kill();await stopped;rmSync(dir,{recursive:true})});
   const [line]=await once(server.stdout,"data"),base=String(line).match(/http:\/\/localhost:\d+/)[0];
   assert.ok(!existsSync(join(dir,"booking.sqlite")));
   const browser=await chromium.launch({executablePath:process.env.MEDCARE_BROWSER||undefined});t.after(()=>browser.close());
-  const api=(url,token,method="GET")=>fetch(base+"/api/"+url,{method,headers:{Authorization:"Bearer "+token}});
-  let previousToken;
-  for(const [index,[button,state]] of [["Thất bại","failed"],["Hết hạn","expired"],["Thành công","paid"]].entries()){
-    const ctx=await browser.newContext({viewport:{width:390,height:844}}),page=await ctx.newPage();
-    await page.clock.setFixedTime(new Date(now));await page.goto(base);
-    const tap=name=>page.getByRole("button",{name,exact:true}).last().click();
-    const email="demo"+index+"@example.test",password="testing123";
-    const registered=await fetch(base+"/api/auth/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:"Demo "+index,email,password})});
-    const {token}=await registered.json();
-    await page.getByLabel("Email hoặc số điện thoại",{exact:true}).fill(email);
-    await page.getByLabel("Mật khẩu",{exact:true}).fill(password);await tap("Đăng nhập");await tap("Bác sĩ");
-    await page.getByLabel("Tìm bác sĩ",{exact:true}).fill("nguyen minh chau");
-    await tap("Đặt lịch");await tap("08:00");await tap("Giữ chỗ và thanh toán");
-    await page.getByText("Chọn kết quả mô phỏng",{exact:true}).waitFor();
-    if(index===0){
-      await page.setViewportSize({width:1440,height:800});
-      for(const name of ["Thành công","Thất bại","Hết hạn"]){
-        const box=await page.getByRole("button",{name,exact:true}).boundingBox();
-        assert.ok(box && box.y>=0 && box.y+box.height<=800);
-      }
-      await tap("Xem mã giao dịch");await page.getByText(/^demo-[a-f0-9]{32}$/).waitFor();
-      await tap("Ẩn mã giao dịch");
-      await page.setViewportSize({width:390,height:844});
-    }
-    const [visit]=await (await api("appointments",token)).json();
-    if(previousToken)assert.equal((await api("payments/"+visit.id+"/simulate/success",previousToken,"POST")).status,404);
-    previousToken=token;
-    assert.equal((await api("payments/"+visit.id+"/checkout",token,"POST")).status,409);
-    await tap(button);
-    await page.getByText(state==="paid"?"Đã thanh toán. Lịch hẹn đang chờ phòng khám xác nhận.":"Đã hủy giữ chỗ. Bạn có thể đặt lại khung giờ này.",{exact:true}).waitFor();
-    const [after]=await (await api("appointments",token)).json();
-    assert.equal(after.payment.state,state);assert.equal(after.status,state==="paid"?"pending":"cancelled");
-    const repeat={paid:"success",expired:"timeout",failed:"failure"}[state];
-    assert.equal((await api("payments/"+visit.id+"/simulate/"+repeat,token,"POST")).status,200);
-    assert.equal((await api("payments/"+visit.id+"/simulate/"+(state==="paid"?"timeout":"success"),token,"POST")).status,409);
-    const [other]=await (await api("slots?doctor=chau&date=2026-12-07",token)).json();
-    assert.equal(other.available,state!=="paid");
-    if(state==="paid"){
-      const staff=await browser.newPage();
-      await staff.clock.setFixedTime(new Date(now));await staff.goto(base);
-      await staff.getByLabel("Email hoặc số điện thoại",{exact:true}).fill("troly@example.test");
-      await staff.getByLabel("Mật khẩu",{exact:true}).fill("troly1234");
-      await staff.getByRole("button",{name:"Đăng nhập",exact:true}).click();
-      await staff.getByRole("button",{name:"Chờ xác nhận",exact:true}).click();
-      await staff.getByText("Demo "+index,{exact:true}).waitFor();
-      await staff.getByRole("button",{name:"Xác nhận lịch",exact:true}).click();
-      await staff.getByText("Demo "+index,{exact:true}).waitFor({state:"hidden"});
-      const [approved]=await (await api("appointments",token)).json();
-      assert.equal(approved.status,"confirmed");assert.equal(approved.payment.state,"paid");
-      await staff.close();
-    }
-    await ctx.close();
-  }
+  const api=async(path,token,method="GET",body)=>{
+    const r=await fetch(base+"/api/"+path,{method,headers:{Authorization:"Bearer "+token},body:JSON.stringify(body)});
+    const data=await r.json();assert.ok(r.ok,JSON.stringify(data));return data;
+  };
+  const patient=await browser.newPage({viewport:{width:390,height:844}});
+  patient.setDefaultTimeout(9000);await patient.clock.setFixedTime(new Date(now));await patient.goto(base);
+  const tap=name=>patient.getByRole("button",{name,exact:true}).last().click();
+  const {randomBytes}=require("node:crypto"),password=randomBytes(12).toString("hex"),email="checkout@example.test";
+  const {token}=await api("auth/register","","POST",{name:"Demo Patient",email,password});
+  await patient.getByLabel("Email hoặc số điện thoại",{exact:true}).fill(email);
+  await patient.getByLabel("Mật khẩu",{exact:true}).fill(password);
+  await tap("Đăng nhập");await tap("Bác sĩ");
+  await patient.getByLabel("Tìm bác sĩ",{exact:true}).fill("nguyen minh chau");
+  await tap("Đặt lịch");await tap("08:00");await tap("Gửi yêu cầu đặt lịch");
+  await patient.getByText("Chờ trợ lý xác nhận",{exact:true}).waitFor();
+  const [visit]=await api("appointments",token);
+  assert.equal(visit.payment.attempts.length,0);
+  const {token:staff}=await api("auth/login","","POST",require("./demo-doctors.cjs").assistant);
+  await api("assistant/appointments/"+visit.id+"/confirm?doctor=chau&date="+visit.date,staff,"PUT",{});
+  await tap("Xem lịch hẹn của tôi");
+  await tap("Xem lịch và đặt cọc mô phỏng");
+  await patient.getByText("Đây là môi trường thanh toán mô phỏng phục vụ trình diễn đồ án. Không có giao dịch tiền thật được thực hiện.").waitFor();
+  await tap("Mở thanh toán mô phỏng");await tap("Giả lập thanh toán thất bại");
+  await tap("Thử thanh toán lại");await tap("Hủy thanh toán");
+  await tap("Mở thanh toán mô phỏng");await tap("Thanh toán thành công (Demo)");
+  await patient.getByText("Thanh toán thành công",{exact:true}).waitFor();
+  const [after]=await api("appointments",token);
+  assert.equal(after.status,"confirmed");
+  assert.deepEqual(after.payment.attempts.map(p=>p.outcome),["paid","cancelled","failed"]);
+  assert.ok(await patient.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 });

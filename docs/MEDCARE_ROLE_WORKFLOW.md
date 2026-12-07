@@ -4,7 +4,7 @@
 
 | Vai trò | Phạm vi và thao tác |
 |---|---|
-| Bệnh nhân | Gửi yêu cầu cho bản thân hoặc người thân, hủy lịch tương lai theo chính sách cũ, đồng ý hoặc từ chối đề nghị của lịch thuộc tài khoản. Xem kết quả và đơn qua sổ y bạ đã mở khóa. |
+| Bệnh nhân | Gửi yêu cầu cho bản thân hoặc người thân, hủy lịch tương lai theo chính sách đặt cọc, đồng ý hoặc từ chối đề nghị của lịch thuộc tài khoản. Xem kết quả và đơn qua sổ y bạ đã mở khóa. |
 | Trợ lý | Chọn bác sĩ trong danh sách được phân công. Xem tên người khám, liên hệ tài khoản đặt lịch nếu có, mã hẹn, ngày giờ, trạng thái và nội dung điều phối. Duyệt, từ chối, ghi vắng, đóng/mở giờ và xử lý báo bận. |
 | Bác sĩ | Xem lịch của mình, trao đổi với bệnh nhân, ghi chú chuyên môn, bắt đầu khám, xác nhận kết quả và đơn, báo bằng lời cho trợ lý khi cần điều chỉnh lịch. |
 
@@ -21,7 +21,8 @@ Trợ lý chọn **Rút báo bận** cho từng khoảng. Máy chủ giữ mọi
 | Từ | Sang | Người thực hiện và điều kiện |
 |---|---|---|
 | Giờ trống | Chờ xác nhận | Bệnh nhân gửi yêu cầu. Ràng buộc duy nhất trên SQLite giữ chỗ cho cả bác sĩ và người khám. |
-| Chờ xác nhận | Đã xác nhận / Đã từ chối | Trợ lý đúng phân công xử lý trước giờ hẹn. Duyệt yêu cầu cần giờ còn mở. |
+| Chờ xác nhận | Chờ thanh toán / Đã từ chối | Trợ lý đúng phân công xử lý trước giờ hẹn. Duyệt yêu cầu cần giờ còn mở. |
+| Chờ thanh toán | Đã xác nhận / Đã hủy | Bệnh nhân đặt cọc mô phỏng thành công hoặc lịch hết hạn sau 15 phút. |
 | Đã xác nhận | Vắng mặt | Trợ lý ghi nhận từ khi hết 30 phút của khung giờ. Thời gian chờ thêm mặc định bằng 0 phút. |
 | Đã xác nhận | Đang khám | Trong ngày hẹn, bác sĩ phụ trách nhấn **Bắt đầu khám**. |
 | Đang khám | Đã khám | Bác sĩ nhập kết quả và đơn nếu cần, nhấn **Xác nhận đã khám xong**. Một lần ghi SQLite xác nhận nội dung, tạo thông báo và lưu dấu vết. |
@@ -33,7 +34,7 @@ Trong **Khám và kê đơn**, chọn **Thêm thuốc**, tìm thuốc theo tên 
 
 Trợ lý chọn **Đề nghị đổi giờ** trên lịch đang chờ hoặc đã xác nhận. Đề nghị lưu giờ cũ, giờ mới, lý do, người đề xuất và trạng thái. Bệnh nhân thấy thông báo trong ứng dụng, mở chi tiết để so sánh hai giờ rồi chọn **Đồng ý** hoặc **Từ chối**. Trợ lý có thể gửi đề nghị thay thế.
 
-Giờ cũ tiếp tục được giữ. Giờ đề xuất vẫn có thể được người khác đặt. Khi đồng ý, máy chủ dùng giao dịch SQLite để kiểm tra chủ lịch, trạng thái, hiệu lực đề nghị, giờ làm việc, giờ đóng, sức chứa và trùng lịch người khám trước khi cập nhật cùng một cuộc hẹn. Khi có xung đột, bệnh nhân thấy lý do và vẫn giữ lịch cũ. Khi từ chối, trợ lý thấy phản hồi ở mục **Cần xử lý**. Đề nghị cũ mất hiệu lực khi bị thay thế, hủy lịch hoặc bắt đầu khám. Dự án chưa có thanh toán, cọc hoặc hạn phản hồi riêng. Giờ đề xuất đã qua không thể được áp dụng.
+Giờ cũ tiếp tục được giữ. Giờ đề xuất vẫn có thể được người khác đặt. Khi đồng ý, máy chủ dùng giao dịch SQLite để kiểm tra chủ lịch, trạng thái, hiệu lực đề nghị, giờ làm việc, giờ đóng, sức chứa và trùng lịch người khám trước khi cập nhật cùng một cuộc hẹn. Khi có xung đột, bệnh nhân thấy lý do và vẫn giữ lịch cũ. Khi từ chối, trợ lý thấy phản hồi ở mục **Cần xử lý**. Đề nghị cũ mất hiệu lực khi bị thay thế, hủy lịch hoặc bắt đầu khám. Nếu lịch chưa có cọc, đồng ý với giờ trợ lý đề xuất sẽ mở thời hạn đặt cọc. Giờ đề xuất đã qua không thể được áp dụng.
 
 ## Migration và chạy demo
 
@@ -63,7 +64,7 @@ Nếu đã bật xoay mật khẩu bác sĩ A, dùng mật khẩu do quản tr�
 
 1. Bệnh nhân chọn Nguyễn Minh Châu, một giờ còn mở hôm nay và gửi yêu cầu. Ghi lại ngày, giờ và người khám.
 2. Trợ lý mở **Chờ xác nhận**, chọn đúng lịch và xác nhận. Để thử đổi giờ, gửi đề nghị, chuyển về bệnh nhân, làm mới **Lịch hẹn** và phản hồi. Kiểm tra giờ thực tế sau khi đồng ý hoặc từ chối.
-3. Bác sĩ mở lịch đã xác nhận của người khám trong ngày, chọn **Bắt đầu khám**, nhập kết quả, điền đơn mẫu rồi xác nhận hoàn tất.
+3. Bệnh nhân mở chi tiết lịch và đặt cọc mô phỏng sau khi trợ lý duyệt. Bác sĩ mở lịch đã xác nhận của người khám trong ngày, chọn **Bắt đầu khám**, nhập kết quả, điền đơn mẫu rồi xác nhận hoàn tất.
 4. Bệnh nhân làm mới **Lịch hẹn**, mở thông báo và vào **Đã khám → Xem kết quả trong sổ y bạ**. Mở khóa sổ để kiểm tra kết quả và đơn.
 
 ## Kiểm chứng

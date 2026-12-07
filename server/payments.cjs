@@ -1,166 +1,165 @@
-const {createHmac, timingSafeEqual, randomUUID}=require("node:crypto");
-const gateway="https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
-const apiUrl="https://sandbox.vnpayment.vn/merchant_webapi/api/transaction";
-const stamp=ms=>new Date(ms+7*3600000).toISOString().slice(0,19).replace(/\D/g,"");
-const sign=(key,data)=>createHmac("sha512",key).update(data).digest("hex");
-function matches(hash,expected){
-  return typeof hash==="string" && /^[a-f0-9]{128}$/i.test(hash) && timingSafeEqual(Buffer.from(hash,"hex"),Buffer.from(expected,"hex"));
-}
-function query(fields){
-  const entries=Object.entries(fields).sort(([a],[b])=>a<b?-1:a>b?1:0);
-  return new URLSearchParams(entries).toString();
-}
-function fail(status,message){throw Object.assign(new Error(message),{status})}
-function payments(db, directory, config=process.env){
-  const demo=config.MEDCARE_PAYMENT_MODE==="simulation";
-  const terminal=config.VNP_TMN_CODE,key=config.VNP_HASH_SECRET,origin=config.MEDCARE_PUBLIC_ORIGIN;
-  const ready=!demo && Boolean(terminal && key && /^https:\/\/[\w.-]+(?::\d+)?$/.test(origin||""));
-  db.exec(`CREATE TABLE IF NOT EXISTS visit_fees(doctor TEXT PRIMARY KEY,amount INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS payments(appointment TEXT PRIMARY KEY REFERENCES appointments(id),ref TEXT UNIQUE NOT NULL,
-      amount INTEGER NOT NULL, state TEXT NOT NULL, created INTEGER NOT NULL,expires INTEGER NOT NULL,
-      gatewayNo TEXT UNIQUE,refundRequest TEXT,eligible INTEGER NOT NULL DEFAULT 0);
-    CREATE INDEX IF NOT EXISTS payment_expiry ON payments(state,expires);
+const {randomUUID,randomBytes}=require("node:crypto");
+const {deposits}=require("./deposits.cjs");
+const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
+const paymentWindow=15*60*1000;
+const visitStart=v=>Date.parse(v.date+"T"+v.time+":00+07:00");
+
+function payments(db,canBook){
+  // The original table definition is also the input to the deposit migration.
+  db.exec(`CREATE TABLE IF NOT EXISTS payments(appointment TEXT PRIMARY KEY REFERENCES appointments(id),ref TEXT UNIQUE NOT NULL,
+    amount INTEGER NOT NULL,state TEXT NOT NULL,created INTEGER NOT NULL,expires INTEGER NOT NULL,
+    gatewayNo TEXT UNIQUE,refundRequest TEXT,eligible INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS payment_events(id INTEGER PRIMARY KEY,ref TEXT NOT NULL,actor TEXT NOT NULL,event TEXT NOT NULL,created INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS payment_reads(owner TEXT,notice TEXT,PRIMARY KEY(owner,notice));
     CREATE UNIQUE INDEX IF NOT EXISTS payment_doctor_slot ON appointments(doctor,date,time)
       WHERE status IN ('awaiting_payment','pending','confirmed','in_progress');
     CREATE UNIQUE INDEX IF NOT EXISTS payment_member_slot ON appointments(owner,member,date,time)
       WHERE status IN ('awaiting_payment','pending','confirmed','in_progress');`);
-  const find=db.prepare("SELECT * FROM payments WHERE appointment=?");
+  const deposit=deposits(db);
+  const current=id=>db.prepare("SELECT * FROM payments WHERE appointment=? AND current=1").get(id);
+  const byRef=ref=>db.prepare("SELECT * FROM payments WHERE ref=?").get(ref);
   const log=(ref,actor,event)=>db.prepare("INSERT INTO payment_events(ref,actor,event,created) VALUES(?,?,?,?)").run(ref,actor,event,Date.now());
-  function transaction(fn){db.exec("BEGIN IMMEDIATE");try{const value=fn();db.exec("COMMIT");return value}catch(e){db.exec("ROLLBACK");throw e}}
-  const fee=doctor=>db.prepare("SELECT amount FROM visit_fees WHERE doctor=?").get(doctor)?.amount || 0;
+  function transaction(fn){
+    db.exec("BEGIN IMMEDIATE");
+    try{const result=fn();db.exec("COMMIT");return result}catch(e){db.exec("ROLLBACK");throw e}
+  }
+  function reserve(id,insured){
+    const {amount,reviewHours}=deposit.policy();
+    db.prepare("INSERT INTO deposit_orders(appointment,amount,insured,reviewHours) VALUES(?,?,?,?)").run(id,amount,Number(insured),reviewHours);
+  }
+  function approve(v){
+    if(!deposit.order(v.id) || current(v.id)?.state==="paid")return "confirmed";
+    db.prepare("UPDATE deposit_orders SET expires=? WHERE appointment=?").run(Date.now()+paymentWindow,v.id);
+    return "awaiting_payment";
+  }
+  function closeAttempt(p,state,actor){
+    if(p?.state!=="processing")return;
+    db.prepare("UPDATE mock_attempts SET outcome=?,finished=? WHERE ref=?").run(state,Date.now(),p.ref);
+    db.prepare("UPDATE payments SET state=? WHERE ref=?").run(state,p.ref);
+    log(p.ref,actor,state);
+  }
   function expire(){
-    if(!db.prepare("SELECT 1 FROM payments WHERE state='processing' AND expires<=? LIMIT 1").get(Date.now()))return;
-    transaction(()=>{for(const p of db.prepare("SELECT * FROM payments WHERE state='processing' AND expires<=?").all(Date.now())){
-      db.prepare("UPDATE appointments SET status='cancelled' WHERE id=? AND status='awaiting_payment'").run(p.appointment);
-      db.prepare("UPDATE payments SET state='expired' WHERE ref=?").run(p.ref);log(p.ref,"system","expired");
-    }});
-  }
-  function start(id,amount,actor,visitTime){
-    if(!demo && !ready)fail(503,"Chưa cấu hình VNPay Sandbox. Vui lòng liên hệ phòng khám.");
-    const ref=(demo?"demo-":"")+randomUUID().replaceAll("-",""),now=Date.now();
-    db.prepare("INSERT INTO payments(appointment,ref,amount,state,created,expires) VALUES(?,?,?,'processing',?,?)")
-      .run(id,ref,amount,now,Math.min(now+900000,visitTime));
-    log(ref,actor,"processing");
-  }
-  function info(id){
-    const p=find.get(id);
-    return p?{simulated:p.ref.startsWith("demo-"),ref:p.ref,amount:p.amount,state:p.state,expires:p.expires,eligible:!!p.eligible}:null;
-  }
-  function checkout(id,owner,ip){
-    const p=find.get(id);
-    if(!p || !db.prepare("SELECT 1 FROM appointments WHERE owner=? AND id=? AND status='awaiting_payment'").get(owner,id))fail(404,"Không tìm thấy giao dịch đang chờ.");
-    if(!ready || p.ref.startsWith("demo-") || p.state!=="processing" || p.expires<=Date.now())fail(409,"Giao dịch không còn mở.");
-    const data=query({vnp_Version:"2.1.0",vnp_Command:"pay",vnp_TmnCode:terminal,vnp_Amount:p.amount*100,vnp_CreateDate:stamp(p.created),
-      vnp_CurrCode:"VND",vnp_IpAddr:ip.replace(/^::ffff:/,""),vnp_Locale:"vn",vnp_OrderInfo:"MedCare "+p.ref,vnp_OrderType:"other",
-      vnp_ReturnUrl:origin+"/api/payments/return",vnp_TxnRef:p.ref,vnp_ExpireDate:stamp(p.expires)});
-    return {url:gateway+"?"+data+"&vnp_SecureHash="+sign(key,data)};
-  }
-  function ipn(params,canConfirm){
-    const fields=Object.fromEntries(params),hash=fields.vnp_SecureHash;delete fields.vnp_SecureHash;delete fields.vnp_SecureHashType;
-    const response=(RspCode,Message)=>({RspCode,Message});
-    if(!ready || params.size!==new Set(params.keys()).size || fields.vnp_TmnCode!==terminal || !matches(hash,sign(key,query(fields))))return response("97","Invalid signature");
-    return transaction(()=>{
-      const p=db.prepare("SELECT * FROM payments WHERE ref=?").get(fields.vnp_TxnRef||"");
-      if(!p || p.ref.startsWith("demo-"))return response("01","Order not found");
-      if(fields.vnp_Amount!==String(p.amount*100))return response("04","Invalid amount");
-      const success=fields.vnp_ResponseCode==="00" && fields.vnp_TransactionStatus==="00";
-      if(p.gatewayNo || (!success && p.state==="failed"))return response("02","Order already confirmed");
-      if(success && !/^\d{1,15}$/.test(fields.vnp_TransactionNo||""))return response("99","Invalid transaction");
-      if(success && db.prepare("SELECT 1 FROM payments WHERE gatewayNo=?").get(fields.vnp_TransactionNo))
-        return response("99","Transaction reference already used");
-      const visit=db.prepare("SELECT * FROM appointments WHERE id=?").get(p.appointment);
-      const confirm=success && visit.status==="awaiting_payment" && p.expires>Date.now() && canConfirm(visit);
-      const state=success?(confirm?"paid":"refund_pending"):"failed";
-      db.prepare("UPDATE payments SET state=?,gatewayNo=?,eligible=? WHERE ref=?").run(state,success?fields.vnp_TransactionNo:null,Number(success&&!confirm),p.ref);
-      db.prepare("UPDATE appointments SET status=? WHERE id=? AND status='awaiting_payment'").run(confirm?"pending":"cancelled",visit.id);
-      log(p.ref,"vnpay",state);return response("00","Confirm Success");
-    });
-  }
-  function simulate(id,owner,outcome,canConfirm){
-    if(!demo)fail(404,"Không có chức năng này.");
-    const states={success:"paid",failure:"failed",timeout:"expired"};
-    if(!Object.hasOwn(states,outcome))fail(400,"Chọn kết quả mô phỏng hợp lệ.");
-    return transaction(()=>{
-      const visit=db.prepare("SELECT * FROM appointments WHERE id=? AND owner=?").get(id,owner);
-      const p=visit && find.get(id);
-      if(!p?.ref.startsWith("demo-"))fail(404,"Không tìm thấy giao dịch mô phỏng.");
-      const state=states[outcome];
-      if(p.state===state)return;
-      if(p.state!=="processing" || visit.status!=="awaiting_payment")fail(409,"Giao dịch này đã kết thúc.");
-      if(p.expires<=Date.now())fail(409,"Đã hết thời gian giữ chỗ.");
-      if(outcome==="success" && !canConfirm(visit))fail(409,"Ca khám đã đóng. Vui lòng chọn lịch khác.");
-      db.prepare("UPDATE payments SET state=?,expires=CASE WHEN ?='expired' THEN ? ELSE expires END WHERE ref=?").run(state,state,Date.now(),p.ref);
-      db.prepare("UPDATE appointments SET status=? WHERE id=?").run(outcome==="success"?"pending":"cancelled",id);
-      log(p.ref,owner,state);
-    });
-  }
-  function cancel(id,owner){
-    return transaction(()=>{
-      const v=db.prepare("SELECT * FROM appointments WHERE id=? AND owner=?").get(id,owner),p=find.get(id);
-      if(v?.status==="confirmed")fail(409,"Phòng khám đã xác nhận lịch hẹn. Bạn không thể hủy lịch này.");
-      if(!v || !p || !["pending","awaiting_payment"].includes(v.status))fail(409,"Lịch không còn được hủy.");
-      const remaining=Date.parse(v.date+"T"+v.time+":00+07:00")-Date.now();
-      if(remaining<=0)fail(409,"Đã đến giờ khám.");
-      db.prepare("UPDATE appointments SET status='cancelled' WHERE id=?").run(id);
-      db.prepare("UPDATE payments SET eligible=?,state=CASE WHEN state='processing' THEN 'cancelled' ELSE state END WHERE ref=?").run(Number(p.state==="paid" && remaining>=86400000),p.ref);
-      log(p.ref,owner,"cancelled");
-    });
-  }
-  function requestRefund(id,owner){
+    const overdue=db.prepare(`SELECT o.appointment FROM deposit_orders o JOIN appointments a ON a.id=o.appointment
+      WHERE a.status='awaiting_payment' AND o.expires<=?`);
+    if(!overdue.get(Date.now()))return;
     transaction(()=>{
-      const p=find.get(id);
-      if(!p || !db.prepare("SELECT 1 FROM appointments WHERE id=? AND owner=? AND status='cancelled'").get(id,owner))fail(404,"Không tìm thấy lịch đã hủy.");
-      if(p.state==="refund_pending")return;
-      if(!p.eligible || p.state!=="paid")fail(409,"Lịch không đủ điều kiện hoàn tiền.");
-      db.prepare("UPDATE payments SET state='refund_pending' WHERE ref=?").run(p.ref);log(p.ref,owner,"refund_pending");
+      for(const {appointment:id} of overdue.all(Date.now())){
+        closeAttempt(current(id),"expired","system");
+        db.prepare("UPDATE appointments SET status='cancelled' WHERE id=?").run(id);
+        log(id,"system","hold_expired");
+      }
     });
+  }
+  const historySql=`SELECT p.ref,p.amount,p.state,p.refundAmount,p.created,m.finished,
+    COALESCE(m.method,CASE WHEN p.ref LIKE 'demo-%' THEN 'Mock Payment' ELSE 'Lịch sử trước nâng cấp' END) AS method,
+    COALESCE(m.outcome,p.state) AS outcome FROM payments p LEFT JOIN mock_attempts m ON m.ref=p.ref`;
+  function info(v){
+    const order=deposit.order(v.id),p=current(v.id);
+    const attempts=db.prepare(historySql+" WHERE p.appointment=? ORDER BY p.created DESC,p.rowid DESC").all(v.id);
+    if(!order && !attempts.length)return null;
+    const expired=v.status==="cancelled" && db.prepare("SELECT 1 FROM payment_events WHERE ref=? AND event='hold_expired'").get(v.id);
+    return {simulated:p?p.ref.startsWith("demo-"):!!order,deposit:!!order,ref:p?.ref??"",amount:order?.amount??attempts[0].amount,
+      state:expired?"expired":p?.state??(v.status==="cancelled"||v.status==="declined"?"cancelled":"due"),
+      expires:order?.expires??0,reviewHours:order?.reviewHours,cancelRequested:!!order?.cancelRequested,
+      insured:!!order?.insured,refundAmount:p?.refundAmount??0,bill:deposit.bill(v.id),attempts};
+  }
+  function owned(id,owner){
+    const v=db.prepare("SELECT * FROM clinic_visits WHERE id=? AND owner=?").get(id,owner);
+    if(!v)fail(404,"Không tìm thấy lịch hẹn của bạn.");
+    return v;
+  }
+  function payable(v){
+    const o=deposit.order(v.id);
+    if(v.status!=="awaiting_payment" || !o?.expires || o.expires<=Date.now())
+      fail(409,"Lịch chưa được duyệt hoặc đã hết hạn thanh toán.");
+    return o;
+  }
+  function checkout(id,owner){
+    return transaction(()=>{
+      const o=payable(owned(id,owner)),p=current(id);
+      if(p?.state==="processing"){
+        const active=db.prepare("SELECT ref,ticket FROM mock_attempts WHERE ref=? AND outcome IS NULL").get(p.ref);
+        if(active)return active;
+      }
+      if(p && !["failed","cancelled"].includes(p.state))fail(409,"Giao dịch đã đóng.");
+      if(p)db.prepare("UPDATE payments SET current=0 WHERE ref=?").run(p.ref);
+      const ref="demo-"+randomUUID().replaceAll("-",""),ticket=randomBytes(32).toString("hex");
+      db.prepare("INSERT INTO payments(ref,appointment,amount,state,created,expires) VALUES(?,?,?,'processing',?,?)").run(ref,id,o.amount,Date.now(),o.expires);
+      db.prepare("INSERT INTO mock_attempts(ref,ticket) VALUES(?,?)").run(ref,ticket);
+      log(ref,owner,"processing");
+      return {ref,ticket};
+    });
+  }
+  function resolve(id,owner,data){
+    const {ref,ticket,outcome}=data??{},states={success:"paid",failure:"failed",cancel:"cancelled"};
+    if(typeof ref!=="string" || typeof ticket!=="string" || typeof outcome!=="string" || !Object.hasOwn(states,outcome))fail(400,"Phiên hoặc kết quả mô phỏng không hợp lệ.");
+    transaction(()=>{
+      const v=owned(id,owner),p=byRef(ref);
+      const session=db.prepare("SELECT outcome FROM mock_attempts WHERE ref=? AND ticket=?").get(ref,ticket);
+      if(!p || p.appointment!==id || !session)fail(403,"Phiên thanh toán không hợp lệ.");
+      const state=states[outcome];
+      if(session.outcome===state)return;
+      if(session.outcome || !p.current || p.state!=="processing")fail(409,"Giao dịch đã kết thúc.");
+      payable(v);
+      if(state==="paid" && !canBook(v))fail(409,"Ca khám hiện không đủ điều kiện. Vui lòng liên hệ trợ lý.");
+      closeAttempt(p,state,owner);
+      if(state==="paid")db.prepare("UPDATE appointments SET status='confirmed' WHERE id=?").run(id);
+    });
+  }
+  // Patient and assistant entry points hold a write transaction, including the refund decision.
+  function cancelVisit(v,actor,staff=false){
+    const o=deposit.order(v.id),p=current(v.id);
+    if(!["awaiting_payment","pending","confirmed"].includes(v.status) || (!staff && visitStart(v)<=Date.now()))
+      fail(409,"Lịch không còn được hủy.");
+    if(!o && v.status==="confirmed" && !staff)fail(409,"Vui lòng liên hệ phòng khám để hủy lịch cũ.");
+    if(!staff && p?.state==="paid" && o && visitStart(v)-Date.now()<o.reviewHours*3600000){
+      db.prepare("UPDATE deposit_orders SET cancelRequested=1 WHERE appointment=?").run(v.id);
+      if(!o.cancelRequested){
+        db.prepare("UPDATE proposals SET status='withdrawn' WHERE appointment=? AND status='pending'").run(v.id);
+        log(p.ref,actor,"cancel_requested");
+      }
+      return;
+    }
+    if(staff && !o?.cancelRequested)fail(409,"Lịch chưa có yêu cầu hủy.");
+    db.prepare("UPDATE appointments SET status='cancelled' WHERE id=?").run(v.id);
+    db.prepare("UPDATE deposit_orders SET cancelRequested=0 WHERE appointment=?").run(v.id);
+    closeAttempt(p,"cancelled",actor);
+    queueRefund(v.id,actor);
+  }
+  function queueRefund(id,actor){
+    const p=current(id);
+    if(p?.state!=="paid" || !p.ref.startsWith("demo-"))return;
+    db.prepare("UPDATE payments SET state='refund_pending',eligible=1,refundAmount=amount WHERE ref=?").run(p.ref);
+    log(p.ref,actor,"refund_pending");
+  }
+  function refund(ref,actor){
+    const p=byRef(ref);
+    if(!p || !ref.startsWith("demo-"))fail(404,"Không tìm thấy khoản hoàn mô phỏng.");
+    if(p.state==="refunded")return;
+    if(p.state!=="refund_pending" || !p.eligible || p.refundAmount<=0)fail(409,"Chưa có khoản hoàn được ghi nhận.");
+    db.prepare("UPDATE payments SET state='refunded',eligible=0 WHERE ref=?").run(ref);
+    log(ref,actor,"refunded");
   }
   function report(){
-    const rows=db.prepare("SELECT p.ref,p.amount,p.state,p.refundRequest,a.status AS appointmentStatus,a.doctor,a.date,a.time FROM payments p JOIN appointments a ON a.id=p.appointment ORDER BY p.created DESC").all();
-    return {rows,fees:db.prepare("SELECT * FROM visit_fees").all(),events:db.prepare("SELECT * FROM payment_events ORDER BY id DESC").all(),
-      net:db.prepare("SELECT COALESCE(SUM(amount),0) AS net FROM payments WHERE gatewayNo IS NOT NULL AND state!='refunded'").get().net};
+    const rows=db.prepare(`SELECT p.ref,p.appointment,p.amount,p.state,p.refundAmount,p.created,o.insured,v.status AS appointmentStatus,
+      v.doctor,v.date,v.time,v.patientName,b.balance FROM payments p JOIN clinic_visits v ON v.id=p.appointment
+      LEFT JOIN deposit_orders o ON o.appointment=v.id LEFT JOIN visit_bills b ON b.appointment=v.id
+      WHERE p.ref LIKE 'demo-%' ORDER BY p.created DESC,p.rowid DESC`).all();
+    const net=rows.reduce((sum,p)=>sum+(["paid","refund_pending","refunded"].includes(p.state)?p.amount:0)-(p.state==="refunded"?p.refundAmount:0),0);
+    return {rows,policy:deposit.policy(),net,events:db.prepare("SELECT * FROM payment_events ORDER BY id DESC").all()};
   }
-  function setFee(doctor,amount,actor){
-    if(!directory.active(doctor)||!Number.isSafeInteger(amount)||amount<0||(amount>0 && amount<5000)||amount>999999999)fail(400,"Giá phải bằng 0 hoặc từ 5.000 đến 999.999.999 đồng.");
-    transaction(()=>{db.prepare("INSERT OR REPLACE INTO visit_fees VALUES(?,?)").run(doctor,amount);log(doctor,actor,"fee:"+amount)});
-  }
-  async function refund(ref,actor,ip){
-    const p=db.prepare("SELECT * FROM payments WHERE ref=?").get(ref);
-    if(demo && p?.ref.startsWith("demo-") && p.eligible && p.state==="refund_pending"){
-      transaction(()=>{db.prepare("UPDATE payments SET state='refunded' WHERE ref=?").run(ref);log(ref,actor,"refunded")});return;
-    }
-    if(!ready||p?.ref.startsWith("demo-")||!p?.eligible||p.state!=="refund_pending"||!p.gatewayNo||p.refundRequest)fail(409,"Không thể gửi hoàn tiền. Kiểm tra trạng thái đối soát.");
-    const request=randomUUID().replaceAll("-","");
+  function setPolicy(data,actor){
+    const {amount,reviewHours}=data??{};
+    if(!Number.isSafeInteger(amount)||amount<1||amount>999999999 || !Number.isInteger(reviewHours)||reviewHours<0||reviewHours>720)
+      fail(400,"Nhập tiền cọc và ngưỡng duyệt hủy từ 0 đến 720 giờ.");
     transaction(()=>{
-      if(!db.prepare("UPDATE payments SET refundRequest=? WHERE ref=? AND state='refund_pending' AND refundRequest IS NULL").run(request,ref).changes)fail(409,"Yêu cầu đã gửi.");
-      log(ref,actor,"refund_submitted");
-    });
-    const data={vnp_RequestId:request,vnp_Version:"2.1.0",vnp_Command:"refund",vnp_TmnCode:terminal,vnp_TransactionType:"02",vnp_TxnRef:ref,
-      vnp_Amount:p.amount*100,vnp_TransactionNo:p.gatewayNo,vnp_TransactionDate:stamp(p.created),vnp_CreateBy:"MedCareAdmin",
-      vnp_CreateDate:stamp(Date.now()),vnp_IpAddr:ip,vnp_OrderInfo:"MedCare refund "+ref};
-    data.vnp_SecureHash=sign(key,Object.values(data).join("|"));
-    try {
-      const res=await fetch(apiUrl,{method:"POST",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify(data),signal:AbortSignal.timeout(12000)});
-      if(!res.ok)throw Error();
-      const r=await res.json();
-      settleRefund(ref,r,"vnpay");
-    }catch{log(ref,actor,"refund_reconcile");fail(409,"Cần đối soát yêu cầu đã gửi với VNPay Sandbox.")}
-  }
-  function settleRefund(ref,r,actor){
-    const p=db.prepare("SELECT * FROM payments WHERE ref=?").get(ref);
-    if(!ready || !p?.refundRequest || p.state!=="refund_pending")fail(409,"Không có lệnh hoàn chờ đối soát.");
-    const keys="ResponseId Command ResponseCode Message TmnCode TxnRef Amount BankCode PayDate TransactionNo TransactionType TransactionStatus OrderInfo".split(" ");
-    if(!r || !matches(r.vnp_SecureHash,sign(key,keys.map(k=>r["vnp_"+k]??"").join("|"))) ||
-       r.vnp_Command!=="refund" || r.vnp_TmnCode!==terminal || r.vnp_TxnRef!==ref ||
-       Number(r.vnp_Amount)!==p.amount*100 || r.vnp_TransactionType!=="02" ||
-       r.vnp_ResponseCode!=="00" || r.vnp_TransactionStatus!=="00")fail(409,"Chưa có phản hồi hoàn tiền thành công có chữ ký hợp lệ.");
-    transaction(()=>{
-      db.prepare("UPDATE payments SET state='refunded' WHERE ref=?").run(ref);
-      log(ref,actor,"refunded");
+      db.prepare("UPDATE deposit_policy SET amount=?,reviewHours=? WHERE id=1").run(amount,reviewHours);
+      log("policy",actor,"policy:"+amount+"/"+reviewHours);
     });
   }
-  return {demo,simulate,settleRefund,fee,start,info,expire,checkout,ipn,cancel,requestRefund,report,setFee,refund};
+  return {policy:deposit.policy,reserve,approve,expire,info,checkout,resolve,report,setPolicy,queueRefund,cancelVisit,refund,
+    cancel:(id,owner)=>transaction(()=>cancelVisit(owned(id,owner),owner)),
+    adminRefund:(ref,actor)=>transaction(()=>refund(ref,actor)),
+    settle:(ref,data,actor)=>transaction(()=>deposit.settle(byRef(ref),data,actor,log))};
 }
 module.exports={payments};

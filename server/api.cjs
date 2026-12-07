@@ -4,6 +4,7 @@ const { profileAuth } = require("./profile-auth.cjs");
 const { accounts } = require("./accounts.cjs");
 const {clinic}=require("./clinic.cjs");
 const {appointmentChat}=require("./chat.cjs");
+const {input}=require("./coordination.cjs");
 const {doctorDirectory} = require("./doctor-directory.cjs");
 
 const {times}=require("./working-hours.cjs");
@@ -49,13 +50,13 @@ function createApi(filename, adminConfig = {email:process.env.MEDCARE_PROFILE_AD
   const periods=require("./busy-periods.cjs").busyPeriods(db,{dateKey,validDate});
   const practice=clinic(db,{times,dateKey,validDate,periods,official:(...args)=>roster.official(...args),coverage:(...args)=>roster.coverage(...args)});
   const directory=doctorDirectory(db,practice);
-  const payment=require("./payments.cjs").payments(db,directory);
+  const payment=require("./payments.cjs").payments(db,v=>canConfirmPayment(v));
   const roster=require('./roster.cjs').roster(db,{directory,periods,dateKey,validDate});
-  const flow=require("./coordination.cjs").coordination(db,{dateKey,validDate,practice,periods});
-  const list=owner=>practice.list(owner).map(v=>({...v,payment:payment.info(v.id),...practice.impact(v),declineReason:v.status==="declined"?db.prepare("SELECT reason FROM decline_reasons WHERE appointment=?").get(v.id)?.reason:undefined,proposal:flow.pending.get(v.id) ?? null}));
+  const flow=require("./coordination.cjs").coordination(db,{dateKey,validDate,practice,periods,payment});
+  const list=owner=>practice.list(owner).map(v=>({...v,payment:payment.info(v),...practice.impact(v),declineReason:v.status==="declined"?db.prepare("SELECT reason FROM decline_reasons WHERE appointment=?").get(v.id)?.reason:undefined,proposal:flow.pending.get(v.id) ?? null}));
   db.exec("CREATE TABLE IF NOT EXISTS staffing_notice_reads(appointment TEXT PRIMARY KEY REFERENCES appointments(id),date TEXT NOT NULL,time TEXT NOT NULL)");
   function staffingNotice(owner){
-    for(const v of db.prepare("SELECT id,date,time,doctor,patientName,status FROM clinic_visits WHERE owner=? AND date>=? AND status IN ('pending','confirmed') ORDER BY date,time").all(owner,dateKey())){
+    for(const v of db.prepare("SELECT id,date,time,doctor,patientName,status FROM clinic_visits WHERE owner=? AND date>=? AND status IN ('awaiting_payment','pending','confirmed') ORDER BY date,time").all(owner,dateKey())){
       if(!practice.impact(v).affected){
         db.prepare("DELETE FROM staffing_notice_reads WHERE appointment=?").run(v.id);continue;
       }
@@ -84,26 +85,22 @@ function createApi(filename, adminConfig = {email:process.env.MEDCARE_PROFILE_AD
       )
         return reply(403, { error: "Nguồn yêu cầu không hợp lệ." });
       payment.expire();
-      if(req.method==="GET" && url.pathname==="/api/payments/return"){
-        res.writeHead(303,{Location:"/#appointments","Cache-Control":"no-store","Referrer-Policy":"no-referrer"});res.end();return;
-      }
-      if(req.method==="GET" && url.pathname==="/api/payments/ipn")
-        return reply(200,payment.ipn(url.searchParams,canConfirmPayment));
+      if(url.pathname==="/api/payment-mode" && req.method==="GET")
+        return reply(200,{method:"Mock Payment",approvalRequired:true,windowMinutes:15});
       if (url.pathname.startsWith("/api/auth/"))
         return await auth.handle(req, url.pathname, reply);
       if (url.pathname.startsWith("/api/admin/")) {
         if (!await adminAuth.authorize(req,url.pathname,reply)) return;
         if(url.pathname==="/api/admin/payments" && req.method==="GET")return reply(200,payment.report());
-        const reconcile=/^\/api\/admin\/payments\/([a-f0-9]{32})\/reconcile$/.exec(url.pathname);
-        if((url.pathname==="/api/admin/payments/fee" && req.method==="PUT") || (reconcile && req.method==="POST")){
-          const chunks=[];let bytes=0;
-          for await(const chunk of req){bytes+=chunk.length;if(bytes>2048)return reply(413,{error:"Dữ liệu quá dài."});chunks.push(chunk)}
-          let data;try{data=JSON.parse(Buffer.concat(chunks).toString())}catch{return reply(400,{error:"Dữ liệu không hợp lệ."})}
-          if(reconcile){payment.settleRefund(reconcile[1],data,adminConfig.email);return reply(200,{ok:true})}
-          payment.setFee(data?.doctor,data?.amount,adminConfig.email);return reply(200,{ok:true});
+        if(url.pathname==="/api/admin/payments/policy" && req.method==="PUT"){
+          payment.setPolicy(await input(req),adminConfig.email);return reply(200,{ok:true});
         }
-        const refund=/^\/api\/admin\/payments\/((?:demo-)?[a-f0-9]{32})\/refund$/.exec(url.pathname);
-        if(refund && req.method==="POST"){await payment.refund(refund[1],adminConfig.email,req.socket.localAddress);return reply(200,{ok:true})}
+        const finance=/^\/api\/admin\/payments\/(demo-[a-f0-9]{32})\/(refund|settle)$/.exec(url.pathname);
+        if(finance && req.method==="POST"){
+          if(finance[2]==="refund")payment.adminRefund(finance[1],adminConfig.email);
+          else payment.settle(finance[1],await input(req),adminConfig.email);
+          return reply(200,{ok:true});
+        }
         if(['/api/admin/staffing','/api/admin/roster'].includes(url.pathname))return await roster.route(req,url,'admin',adminConfig.email,null,reply);
         const collection=url.pathname==="/api/admin/profiles";
         if (collection && req.method==="GET") return reply(200,{titles:directory.titles,specialties:directory.specialties,profiles:directory.list()});
@@ -144,26 +141,7 @@ function createApi(filename, adminConfig = {email:process.env.MEDCARE_PROFILE_AD
       if(doctorId)return reply(403,{error:"Hãy sử dụng không gian bác sĩ."});
       if (url.pathname === "/api/session" && req.method === "POST") {
         if (named) return reply(200, list(owner));
-        db.exec("BEGIN IMMEDIATE");
-        try {
-          const added = db
-            .prepare("INSERT OR IGNORE INTO sessions(id) VALUES(?)")
-            .run(owner).changes;
-          if (added && directory.active("chau") && !payment.fee("chau")) {
-            const date = dateKey(2);
-            const slot = slots("chau", date).find(
-              (s) => s.time >= "09:00" && s.available,
-            );
-            if (slot)
-              db.prepare(
-                "INSERT INTO appointments VALUES(?,?,?,?,?,?,'pending','demo')",
-              ).run(randomUUID(), owner, "chau", date, slot.time, "self");
-          }
-          db.exec("COMMIT");
-        } catch (e) {
-          db.exec("ROLLBACK");
-          throw e;
-        }
+        db.prepare("INSERT OR IGNORE INTO sessions(id) VALUES(?)").run(owner);
         return reply(200, list(owner));
       }
       if (
@@ -173,16 +151,13 @@ function createApi(filename, adminConfig = {email:process.env.MEDCARE_PROFILE_AD
         return reply(401, { error: "Vui lòng kết nối lại." });
       const responsePath=/^\/api\/proposals\/(\d+)\/(accept|reject|alternative)$/.exec(url.pathname);
       if(responsePath && req.method==="PUT")return await flow.respond(req,responsePath[1],responsePath[2],owner,reply,list);
-      if(url.pathname==="/api/payment-quote" && req.method==="GET")return reply(200,{simulated:payment.demo,amount:payment.fee(url.searchParams.get("doctor")||"")});
-      const simulation=/^\/api\/payments\/([\w-]+)\/simulate\/(success|failure|timeout)$/.exec(url.pathname);
-      if(simulation && req.method==="POST"){
-        payment.simulate(simulation[1],owner,simulation[2],canConfirmPayment);
-        return reply(200,list(owner));
-      }
-      const payPath=/^\/api\/payments\/([\w-]+)\/(checkout|refund)$/.exec(url.pathname);
+      if(url.pathname==="/api/payment-quote" && req.method==="GET")
+        return reply(200,{simulated:true,...payment.policy()});
+      const payPath=/^\/api\/payments\/([\w-]+)\/(checkout|resolve)$/.exec(url.pathname);
       if(payPath && req.method==="POST"){
-        if(payPath[2]==="checkout")return reply(200,payment.checkout(payPath[1],owner,req.socket.remoteAddress));
-        payment.requestRefund(payPath[1],owner);return reply(200,list(owner));
+        if(!named)return reply(403,{error:"Vui lòng đăng nhập bằng tài khoản bệnh nhân."});
+        if(payPath[2]==="checkout")return reply(200,payment.checkout(payPath[1],owner));
+        payment.resolve(payPath[1],owner,await input(req));return reply(200,list(owner));
       }
       const resultPath=/^\/api\/appointments\/([a-zA-Z0-9-]+)\/result$/.exec(url.pathname);
       const reviewPath=/^\/api\/appointments\/([a-zA-Z0-9-]+)\/review$/.exec(url.pathname);
@@ -220,7 +195,7 @@ function createApi(filename, adminConfig = {email:process.env.MEDCARE_PROFILE_AD
           AND NOT EXISTS(SELECT 1 FROM proposal_notice_reads r WHERE r.proposal=p.id)
           ORDER BY p.id LIMIT 1`).get(owner);
         if(proposal) return reply(200,proposal);
-        const finance=db.prepare(`SELECT 'payment-'||e.id AS id,'payment' AS kind,e.event,p.amount,p.ref,v.date,v.time,v.patientName,v.doctor
+        const finance=db.prepare(`SELECT 'payment-'||e.id AS id,'payment' AS kind,e.event,CASE WHEN e.event IN ('refunded','refund_pending') THEN p.refundAmount ELSE p.amount END AS amount,p.ref,v.date,v.time,v.patientName,v.doctor
           FROM payment_events e JOIN payments p ON p.ref=e.ref JOIN clinic_visits v ON v.id=p.appointment
           WHERE v.owner=? AND e.event IN ('paid','failed','expired','refund_pending','refunded')
           AND NOT EXISTS(SELECT 1 FROM payment_reads r WHERE r.owner=v.owner AND r.notice='payment-'||e.id)
@@ -240,11 +215,11 @@ function createApi(filename, adminConfig = {email:process.env.MEDCARE_PROFILE_AD
           JOIN clinic_visits v ON v.id=n.appointment WHERE n.owner=? ORDER BY n.id LIMIT 1`).get(owner);
         const priorityNotice=done ?? staffingNotice(owner);
         if(priorityNotice) return reply(200,priorityNotice);
-        const decisionNotice=db.prepare(`SELECT 'decision-' || n.id AS id,n.kind,n.date,n.time,
+        const decisionNotice=db.prepare(`SELECT 'decision-' || n.id AS id,n.kind,n.date,n.time,n.appointment,
           v.patientName,v.doctor,r.reason FROM appointment_decisions n
           JOIN clinic_visits v ON v.id=n.appointment
           LEFT JOIN decline_reasons r ON r.appointment=n.appointment AND n.kind='declined'
-          WHERE n.owner=? ORDER BY n.id LIMIT 1`).get(owner);
+          WHERE n.owner=? AND (n.kind<>'awaiting_payment' OR v.status='awaiting_payment') ORDER BY n.id LIMIT 1`).get(owner);
         return reply(200,decisionNotice ?? reminder ?? null);
       }
       if(resultPath && req.method==="GET")return practice.patientResult(resultPath[1],owner,reply);
@@ -258,6 +233,7 @@ function createApi(filename, adminConfig = {email:process.env.MEDCARE_PROFILE_AD
         return reply(200, slots(doctor, date));
       }
       if (url.pathname === "/api/appointments" && req.method === "POST") {
+        if(!named)return reply(403,{error:"Hãy đăng nhập tài khoản bệnh nhân để đặt lịch và thanh toán mô phỏng."});
         const chunks = [];
         let bytes = 0;
         for await (const chunk of req) {
@@ -273,6 +249,7 @@ function createApi(filename, adminConfig = {email:process.env.MEDCARE_PROFILE_AD
           return reply(400, { error: "Dữ liệu không hợp lệ." });
         }
         const { doctor, date, time, member, request, patientName, note = "" } = body || {};
+        if(body?.insured!==undefined && typeof body.insured!=="boolean")return reply(400,{error:"Thông tin BHYT không hợp lệ."});
         if (typeof note !== "string" || note.length > 1000)
           return reply(400, {error:"Ghi chú không được vượt quá 1000 ký tự."});
         if (
@@ -294,12 +271,12 @@ function createApi(filename, adminConfig = {email:process.env.MEDCARE_PROFILE_AD
             db.exec("ROLLBACK");return reply(409,{error:"Khung giờ này không còn nhận lịch."});
           }
           const id=randomUUID();
-          const amount=payment.fee(doctor);
-          if((amount || body.expectedAmount!==undefined) && body.expectedAmount!==amount){
-            db.exec("ROLLBACK");return reply(409,{error:"Giá khám đã thay đổi. Vui lòng kiểm tra lại phí khám trước khi gửi."});
+          const {amount}=payment.policy();
+          if(body.expectedAmount!==undefined && body.expectedAmount!==amount){
+            db.exec("ROLLBACK");return reply(409,{error:"Tiền cọc đã thay đổi. Vui lòng kiểm tra lại trước khi gửi."});
           }
-          db.prepare("INSERT INTO appointments VALUES(?,?,?,?,?,?,?,?)").run(id,owner,doctor,date,time,member,amount?"awaiting_payment":"pending",request);
-          if(amount)payment.start(id,amount,owner,Date.parse(date+"T"+time+":00+07:00"));
+          db.prepare("INSERT INTO appointments VALUES(?,?,?,?,?,?,?,?)").run(id,owner,doctor,date,time,member,"pending",request);
+          payment.reserve(id,body.insured===true);
           if(patientName)db.prepare("INSERT INTO appointment_people VALUES(?,?)").run(id,patientName.trim());
           if (note.trim()) db.prepare("INSERT INTO appointment_notes VALUES(?,?)").run(id,note.trim());
           db.exec("COMMIT");
@@ -315,21 +292,7 @@ function createApi(filename, adminConfig = {email:process.env.MEDCARE_PROFILE_AD
         req.method === "DELETE"
       ) {
         const id=url.pathname.split("/").pop();
-        if(payment.info(id)){payment.cancel(id,owner);return reply(200,list(owner))}
-        const result = db
-          .prepare(
-            "UPDATE appointments SET status='cancelled' WHERE id=? AND owner=? AND status='pending' AND NOT EXISTS (SELECT 1 FROM visit_results WHERE appointment=appointments.id) AND (date||'T'||time)>?",
-          )
-          .run(
-            url.pathname.split("/").pop(),
-            owner,
-            new Date(Date.now() + zoneOffset).toISOString().slice(0, 16),
-          );
-        if(!result.changes && db.prepare("SELECT 1 FROM appointments WHERE id=? AND owner=? AND status='confirmed'").get(id,owner))
-          return reply(409,{error:"Phòng khám đã xác nhận lịch hẹn. Bạn không thể hủy lịch này."});
-        return result.changes
-          ? reply(200, list(owner))
-          : reply(404, { error: "Lịch hẹn không tồn tại hoặc đã qua." });
+        payment.cancel(id,owner);return reply(200,list(owner));
       }
       return reply(404, { error: "Không tìm thấy." });
     } catch(e) {

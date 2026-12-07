@@ -229,7 +229,7 @@ if (loginCode) {
   });
 }
 
-const paymentStatus={paid:"Đã thanh toán",processing:"Chờ thanh toán",failed:"Thất bại",expired:"Hết hạn",cancelled:"Đã hủy",refund_pending:"Chờ hoàn tiền",refunded:"Đã hoàn tiền",refund_submitted:"Đã gửi yêu cầu hoàn",refund_reconcile:"Cần đối soát"};
+const paymentStatus={paid:"Đã thanh toán",due:"Chưa thanh toán",processing:"Đang xử lý",failed:"Thất bại",expired:"Hết hạn",cancelled:"Đã hủy",refund_pending:"Chờ hoàn tiền",refunded:"Đã hoàn tiền",refund_submitted:"Đã gửi yêu cầu hoàn",refund_reconcile:"Cần đối soát"};
 const dong=value=>value.toLocaleString("vi-VN")+" ₫";
 async function loadFinance(){
   const session=token;
@@ -238,33 +238,46 @@ async function loadFinance(){
     if(session!==token)return;
     const names=new Map(profiles.map(p=>[p.id,p.name]));
     el("netRevenue").textContent=dong(data.net);
+    el("depositAmount").value=data.policy.amount;el("reviewHours").value=data.policy.reviewHours;
     el("transactionCount").textContent=data.rows.length+" giao dịch";
     el("transactions").replaceChildren(...data.rows.map(p=>{
       const line=node("article","","finance-row");
       const top=node("div","","finance-title"),meta=node("div","","finance-meta");
       top.append(node("strong",names.get(p.doctor)||p.doctor),node("strong",dong(p.amount),"finance-amount"));
       meta.append(node("span",p.time+" · "+p.date.split("-").reverse().join("/")),
-        node("span",p.ref.startsWith("demo-")?"Mô phỏng":"VNPay","finance-channel"),
+        node("span","Mock Payment","finance-channel"),
         node("span",paymentStatus[p.state]||p.state,"finance-state "+p.state));
       line.append(top,meta,node("small","Mã giao dịch · "+p.ref,"finance-ref"));
       if(p.appointmentStatus==="pending")line.append(node("p","Lịch hẹn chờ trợ lý xác nhận"));
+      line.append(node("small",p.patientName+" · "+p.appointment+" · "+new Date(p.created).toLocaleString("vi-VN")));
       if(p.state==="refund_pending"){
-        if(p.refundRequest){
-          line.append(node("p","Đã gửi · Mã đối soát "+p.refundRequest));
-          const check=node("button","Đối soát phản hồi VNPay");
-          check.onclick=async()=>{
-            const raw=window.prompt("Dán phản hồi JSON có chữ ký do VNPay Sandbox cung cấp:");
-            if(!raw)return;
-            try{await api("payments/"+p.ref+"/reconcile","POST",JSON.parse(raw));await loadFinance();el("financeMessage").textContent="Đã đối soát."}
-            catch(err){el("financeMessage").textContent=err.message}
-          };
-          line.append(check);
+        const approve=node("button","Hoàn mô phỏng "+dong(p.refundAmount));
+        approve.onclick=async()=>{
+          approve.disabled=true;
+          try{await api("payments/"+p.ref+"/refund","POST");await loadFinance()}
+          catch(e){el("financeMessage").textContent=e.message;approve.disabled=false}
+        };
+        line.append(approve);
+      }
+      if(p.appointmentStatus==="completed" && p.state==="paid" && p.balance===null){
+        const form=node("form"),fields={};
+        for(const [key,label] of [["total","Tổng chi phí (VNĐ)"],["covered","BHYT đã xác minh chi trả (VNĐ)"],["verification","Mã xác minh quyền lợi BHYT"]]){
+          const wrap=node("label",label),input=node("input");
+          input.type=key==="verification"?"text":"number";input.required=key!=="verification" || !!p.insured;
+          if(input.type==="number"){input.min=0;input.max=999999999}
+          if(key==="covered")input.value="0";
+          fields[key]=input;wrap.append(input);form.append(wrap);
         }
-        else {const approve=node("button","Duyệt hoàn toàn bộ");approve.onclick=async()=>{
-          if(!window.confirm("Gửi lệnh hoàn "+dong(p.amount)+(p.ref.startsWith("demo-")?" trong chế độ mô phỏng?":" qua VNPay Sandbox?")))return;
-          approve.disabled=true;try{await api("payments/"+p.ref+"/refund","POST")}catch(e){el("financeMessage").textContent=e.message}finally{await loadFinance()}
-        };line.append(approve)}
-      }return line;
+        const save=node("button","Quyết toán và tính tiền hoàn");form.append(save);
+        form.onsubmit=async event=>{
+          event.preventDefault();save.disabled=true;
+          try{await api("payments/"+p.ref+"/settle","POST",{total:Number(fields.total.value),covered:Number(fields.covered.value),verification:fields.verification.value});await loadFinance()}
+          catch(e){el("financeMessage").textContent=e.message;save.disabled=false}
+        };
+        line.append(form);
+      }
+      if(p.balance!==null)line.append(node("p","Còn phải trả sau đối trừ · "+dong(p.balance)));
+      return line;
     }));
     if(!data.rows.length)el("transactions").textContent="Chưa có giao dịch.";
     el("ledger").replaceChildren(...data.events.map(e=>{
@@ -280,3 +293,10 @@ el("financeTab").onclick=()=>{
   el("financeArea").hidden=false;el("financeTab").setAttribute("aria-pressed","true");loadFinance();
 };
 el("reloadFinance").onclick=loadFinance;
+el("depositPolicy").onsubmit=async e=>{
+  e.preventDefault();
+  try{
+    await api("payments/policy","PUT",{amount:Number(el("depositAmount").value),reviewHours:Number(el("reviewHours").value)});
+    await loadFinance();el("financeMessage").textContent="Đã lưu chính sách đặt cọc.";
+  }catch(error){el("financeMessage").textContent=error.message}
+};

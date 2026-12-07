@@ -14,7 +14,7 @@ import {SlotPicker} from "./slot-picker";
 
 type Visit=Pick<Appointment,"id"|"doctor"|"patientName"|"payment"|"date"|"time"|"status"|"proposal"|"affected"|"urgent">&{lastResponse?:{id:number;status:string;date:string;time:string};contact:string|null;closed:number;canAbsent:boolean};
 type Schedule={visits:Visit[];hours:WorkingHour[]};
-const tabs=["Hôm nay","Chờ xác nhận","Chờ phản hồi","Cần xử lý","Tất cả","Khung giờ","Giờ bác sĩ bận"] as const;
+const tabs=["Hôm nay","Chờ xác nhận","Chờ phản hồi","Cần xử lý","Chờ thanh toán","Tất cả","Khung giờ","Giờ bác sĩ bận"] as const;
 const teal="#145F58",mint="#E7F3EE";
 
 function SchedulePanel({doctor}:{doctor:string}){
@@ -44,8 +44,8 @@ function SchedulePanel({doctor}:{doctor:string}){
    catch(e){setError((e as Error).message)}
    finally{guard.current=false;setBusy(false)}
  }
- const needsAttention=(v:Visit)=>!v.proposal && ["pending","confirmed"].includes(v.status) && (v.affected||v.closed||v.lastResponse?.status==="rejected");
- const lists={"Hôm nay":data?.visits.filter(v=>v.date===keyOfDay()),"Chờ xác nhận":data?.visits.filter(v=>v.status==="pending" && !v.proposal),"Chờ phản hồi":data?.visits.filter(v=>v.proposal),"Cần xử lý":data?.visits.filter(needsAttention),"Tất cả":data?.visits};
+ const needsAttention=(v:Visit)=>v.payment?.cancelRequested || v.payment?.state==="refund_pending" || (!v.proposal && ["pending","awaiting_payment","confirmed"].includes(v.status) && (v.affected||v.closed||v.lastResponse?.status==="rejected"));
+ const lists={"Hôm nay":data?.visits.filter(v=>v.date===keyOfDay()),"Chờ xác nhận":data?.visits.filter(v=>v.status==="pending" && !v.proposal),"Chờ phản hồi":data?.visits.filter(v=>v.proposal),"Cần xử lý":data?.visits.filter(needsAttention),"Chờ thanh toán":data?.visits.filter(v=>v.status==="awaiting_payment"),"Tất cả":data?.visits};
  const list=tab==="Khung giờ"||tab==="Giờ bác sĩ bận"?undefined:lists[tab];
  const queryText=folded(search.trim());
  const filtered=list?.filter(v=>{
@@ -53,7 +53,7 @@ function SchedulePanel({doctor}:{doctor:string}){
    const state=v.payment?.state;
    if(payFilter==="Đã thanh toán")return state==="paid";
    if(payFilter==="Hoàn tiền")return state==="refund_pending"||state==="refunded";
-   return !state || ["processing","failed","expired","cancelled"].includes(state);
+   return !state || ["due","processing","failed","expired","cancelled"].includes(state);
  });
  const visible=filtered?.filter(v=>folded(v.patientName+" "+v.id).includes(queryText)).sort((a,b)=>Number(!!b.urgent)-Number(!!a.urgent));
  return <View style={{gap:12}}>
@@ -91,7 +91,7 @@ function SchedulePanel({doctor}:{doctor:string}){
          <View style={{backgroundColor:v.status==="pending"?"#FFF2DC":mint,borderRadius:8,paddingHorizontal:9,paddingVertical:4}}><T size={13} bold={700} color={v.status==="pending"?"#804A10":teal}>{appointmentLabel(v)}</T></View>
        </View>
        <View style={[row,{gap:6,flexWrap:"wrap"}]}><Clock3 size={16} color={teal}/><T bold={700}>{v.time}</T><T size={14} color={C.muted}>· {dayText(v.date,true)}</T></View>
-       <T size={13} color={C.muted}>{v.payment?(v.payment.ref.startsWith("demo-")?"Mô phỏng · ":"")+money(v.payment.amount)+" · "+paymentLabels[v.payment.state]+" · "+v.payment.ref:"Chưa thu phí trực tuyến"}</T>
+       <T size={13} color={C.muted}>{v.payment?(v.payment.simulated?"Mô phỏng · ":"")+money(v.payment.amount)+" · "+paymentLabels[v.payment.state]+(v.payment.ref?" · "+v.payment.ref:""):"Chưa thu phí trực tuyến"}</T>
        {!v.proposal && v.affected && <T bold={700}>{v.urgent?"Khẩn · ":""}{v.status==="confirmed"?"Lịch bị ảnh hưởng, đang chờ đổi giờ":"Giờ bận · Cần xử lý"}</T>}
        {!!v.closed && active && <T bold={700}>Cần điều phối · Khung giờ đã đóng</T>}
        {v.lastResponse?.status==="alternative_requested" && v.status==="pending" && <T bold={700} color={teal}>Bệnh nhân đã chọn giờ mới · Chờ trợ lý xác nhận</T>}
@@ -100,11 +100,13 @@ function SchedulePanel({doctor}:{doctor:string}){
        <View style={[row,{flexWrap:"wrap",gap:8}]}>
        {v.status==="pending" && !v.proposal && <><Button label="Xác nhận lịch" style={{backgroundColor:teal}} disabled={busy||!!v.closed||v.affected} onPress={()=>update(path+"confirm",expected)}/>
          <Button variant="outline" label="Từ chối lịch" disabled={busy} onPress={()=>{setDecline(v);setReason("");setError("")}}/></>}
-       {v.canAbsent && <Button variant="outline" label="Vắng mặt" disabled={busy} onPress={()=>update(path+"absent",expected)}/>}
-       {active && <Button variant="outline" label={v.proposal?"Sửa đề nghị":"Đề nghị đổi giờ"} disabled={busy} onPress={()=>{setError("");setProposal(v)}}/>}
+       {v.payment?.cancelRequested && <Button label="Duyệt yêu cầu hủy lịch" disabled={busy} onPress={()=>update(path+"cancel",expected)}/>}
+       {v.payment?.simulated && v.payment.state==="refund_pending" && <Button label={"Hoàn mô phỏng "+money(v.payment.refundAmount)} disabled={busy} onPress={()=>update(path+"refund",expected)}/>}
+       {v.canAbsent && !v.payment?.cancelRequested && <Button variant="outline" label="Vắng mặt" disabled={busy} onPress={()=>update(path+"absent",expected)}/>}
+       {active && !v.payment?.cancelRequested && <Button variant="outline" label={v.proposal?"Sửa đề nghị":"Đề nghị đổi giờ"} disabled={busy} onPress={()=>{setError("");setProposal(v)}}/>}
        <Tap label={(detail?"Ẩn":"Xem")+" chi tiết lịch "+v.patientName} onPress={()=>setExpanded(detail?null:v.id)} style={[row,{gap:5,paddingHorizontal:6}]}><T size={14} color={teal}>{detail?"Thu gọn":"Chi tiết"}</T>{detail?<ChevronUp size={16} color={teal}/>:<ChevronDown size={16} color={teal}/>}</Tap>
        </View>
-       {detail&&<View style={{padding:12,gap:4,borderRadius:9,backgroundColor:"#F3F7F5"}}>{!!v.contact&&<T size={14}>Liên hệ · {v.contact}</T>}<T size={13} color={C.muted}>Mã hẹn {v.id}</T></View>}
+       {detail&&<View style={{padding:12,gap:4,borderRadius:9,backgroundColor:"#F3F7F5"}}>{!!v.contact&&<T size={14}>Liên hệ · {v.contact}</T>}<T size={13} color={C.muted}>Mã hẹn {v.id}</T>{v.payment?.attempts?.map(p=><T key={p.ref} size={13}>{new Date(p.created).toLocaleString("vi-VN")} · {paymentLabels[p.state]} · {money(p.amount)} · {p.method} · {p.ref}</T>)}</View>}
      </View>
    })}
    {list && !visible?.length && <View style={[panel,{padding:24,gap:8,alignItems:"center"}]}><CalendarDays color={teal} size={26}/><T color={C.muted}>{queryText?"Không tìm thấy lịch hẹn phù hợp.":"Không có lịch hẹn trong mục này."}</T>{!!queryText&&<Button label="Xóa tìm kiếm" variant="soft" onPress={()=>setSearch("")}/>}</View>}

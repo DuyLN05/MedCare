@@ -128,7 +128,7 @@ type AppointmentNotice = {
   patientName: string;
   date: string;
   time: string;
-} & ({kind: "affected" | "confirmed"} | {kind:"payment";event:string;amount:number;ref:string} | {kind:"reminder";remaining:number} | {kind:"declined";reason?:string|null} | {kind:"completed";appointment:string} | {kind: "rescheduled"; previousDate: string; previousTime: string}
+} & ({kind: "affected" | "confirmed" | "awaiting_payment";appointment?:string} | {kind:"payment";event:string;amount:number;ref:string} | {kind:"reminder";remaining:number} | {kind:"declined";reason?:string|null} | {kind:"completed";appointment:string} | {kind: "rescheduled"; previousDate: string; previousTime: string}
   | {kind:"proposal";proposalId:number;previousDate:string;previousTime:string;reason:string});
 
 function Shell() {
@@ -904,12 +904,14 @@ function Shell() {
         />
       )}
       {history && <Dialog title="Lịch sử giao dịch" onClose={()=>setHistory(false)}>
-        {!appointments.some(a=>a.payment) && <T>Chưa có giao dịch.</T>}
-        {appointments.filter(a=>a.payment).map(a=><Tap key={a.id} onPress={()=>{setHistory(false);setDetails(a)}} style={[panel,{padding:12,gap:4}]}>
-          <T bold={700}>{money(a.payment!.amount)} · {paymentLabels[a.payment!.state]}</T>
-          <T>{getDoctor(a.doctor).name} · {dayText(a.date,true)} · {a.time}</T>
-          <T size={13}>{a.payment!.simulated?"Mô phỏng":"VNPay"} · {a.payment!.ref}</T>
-        </Tap>)}
+        {!appointments.some(a=>a.payment?.attempts?.length) && <T>Chưa có giao dịch.</T>}
+        {appointments.flatMap(a=>(a.payment?.attempts??[]).map(p=>({a,p}))).sort((x,y)=>y.p.created-x.p.created).map(({a,p})=>
+          <Tap key={p.ref} onPress={()=>{setHistory(false);setDetails(a)}} style={[panel,{padding:12,gap:4}]}>
+            <T bold={700}>{money(p.amount)} · {paymentLabels[p.state]}</T>
+            <T>{getDoctor(a.doctor).name} · {new Date(p.finished??p.created).toLocaleString("vi-VN")}</T>
+            <T size={13}>{p.method} · {p.ref}</T>
+            {p.refundAmount>0 && <T size={13}>Khoản hoàn · {money(p.refundAmount)}</T>}
+          </Tap>)}
       </Dialog>}
       {details && (
         <AppointmentDetails
@@ -922,8 +924,9 @@ function Shell() {
       )}
       {notice && notice.kind!=="reminder" && !history && !overlay && !booking && !details && (
         <Dialog title={{
-          payment:notice.kind==="payment" && notice.ref.startsWith("demo-")?"Kết quả thanh toán mô phỏng":"Thông báo giao dịch VNPay",
+          payment:notice.kind==="payment" && notice.ref.startsWith("demo-")?"Kết quả thanh toán mô phỏng":"Thông báo giao dịch",
           confirmed:"Lịch hẹn đã được xác nhận",
+          awaiting_payment:"Lịch hẹn chờ thanh toán",
           proposal:"Phòng khám đề nghị đổi lịch",
           declined:"Lịch hẹn đã bị từ chối",
           completed:"Bác sĩ xác nhận đã khám xong",
@@ -942,6 +945,10 @@ function Shell() {
             <T bold={700}>{notice.kind === "rescheduled" ? "Lịch mới: " : notice.kind==="proposal" ? "Giờ đề xuất · " : ""}{notice.time} · {dayText(notice.date,true)}</T>
           </View>
           {notice.kind==="payment" && <T>{paymentLabels[notice.event]} · {money(notice.amount)}{"\n"}Mã giao dịch {notice.ref}</T>}
+          {notice.kind==="awaiting_payment" && <Button label="Xem lịch và đặt cọc mô phỏng" onPress={async()=>{
+            const id=notice.appointment;
+            if(await acknowledgeNotice()){go("appointments");const v=appointments.find(a=>a.id===id);if(v)setDetails(v)}
+          }}/>}
           {notice.kind==="confirmed" && <T>Phòng khám đã xác nhận giờ hẹn của bạn.</T>}
           {notice.kind==="declined" && <T>{notice.reason ? "Lý do từ chối: "+notice.reason : "Phòng khám chưa cung cấp lý do từ chối."} Bạn có thể chọn giờ khác trong mục Tìm bác sĩ.</T>}
           {notice.kind==="affected" && <T>Phòng khám đang điều phối lịch. Bạn có thể phản hồi đề nghị đổi giờ trong mục Lịch hẹn.</T>}

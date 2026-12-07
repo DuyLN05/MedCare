@@ -60,6 +60,8 @@ test("staffing coordination on two API connections",async t=>{
   await t.test("leave requests retain appointments; simultaneous approvals never cross minimum",async()=>{
     const [v]=await book(day,201);
     await call("assistant/appointments/"+v.id+"/confirm?doctor=chau&date="+day,"PUT",assistant,{});
+    const ticket=await call("payments/"+v.id+"/checkout","POST",patient);
+    await call("payments/"+v.id+"/resolve","POST",patient,{...ticket,outcome:"success"});
     await ask(a,day,"leave");await ask(b,day,"leave");const ra=await last(a,day),rb=await last(b,day);
     await review(ra);assert.equal((await view()).requests.at(-1).status,"coordination");
     await rule(day,1);
@@ -79,6 +81,8 @@ test("staffing coordination on two API connections",async t=>{
   await t.test("emergency after confirmation notifies patient, retains original time and locks stale booking",async()=>{
     await ask(a,next);await review(await last(a,next));const v=(await book(next,201)).find(v=>v.date===next);
     await call("assistant/appointments/"+v.id+"/confirm?doctor=chau&date="+next,"PUT",assistant,{});
+    const ticket=await call("payments/"+v.id+"/checkout","POST",patient);
+    await call("payments/"+v.id+"/resolve","POST",patient,{...ticket,outcome:"success"});
     await ask(a,next,"leave");
     await ask(a,next,"urgent",{},409);
     const preview=()=>call("doctor/roster/preview","POST",a,{cells:[{date:next,shift}]});
@@ -95,7 +99,7 @@ test("staffing coordination on two API connections",async t=>{
     assert.equal(visit.affected,true);assert.equal(visit.status,"confirmed");assert.equal(visit.time,"08:00");
     await book(next,409);
     let n=await call("appointment-notices","GET",patient);
-    while(n&&n.date!==next)n=await call("appointment-notices/"+n.id,"DELETE",patient);
+    while(n&&(n.date!==next || n.kind!=="affected"))n=await call("appointment-notices/"+n.id,"DELETE",patient);
     assert.equal(n.kind,"affected");assert.ok(!JSON.stringify(n).includes("nội bộ"));
     const after=await call("appointment-notices/"+n.id,"DELETE",patient);assert.notEqual(after?.id,n.id);
     const get=async()=>(await view(assistant,next,"assistant")).requests.find(r=>r.id===u);

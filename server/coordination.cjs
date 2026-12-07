@@ -16,7 +16,7 @@ async function input(req) {
   try { return JSON.parse(Buffer.concat(chunks).toString() || "{}") ?? {}; }
   catch { fail(400,"Dữ liệu không hợp lệ."); }
 }
-function coordination(db,{dateKey,validDate,practice,periods}) {
+function coordination(db,{dateKey,validDate,practice,periods,payment}) {
   db.exec(`BEGIN IMMEDIATE;
     CREATE TABLE IF NOT EXISTS proposals(
       id INTEGER PRIMARY KEY, appointment TEXT NOT NULL, previousDate TEXT NOT NULL, previousTime TEXT NOT NULL,
@@ -77,15 +77,11 @@ function coordination(db,{dateKey,validDate,practice,periods}) {
     if(!practice.hours(doctor,date).some(h=>h.time===time && h.state==="open"))
       fail(409,"Giờ đề xuất không còn trống. Lịch cũ được giữ nguyên. Vui lòng chọn giờ khác.");
   }
-  function paymentFields(id){
-    const payment=db.prepare("SELECT ref,amount,state FROM payments WHERE appointment=?").get(id);
-    return payment?{payment}:{};
-  }
   function dashboard(doctor,date) {
     const visits=db.prepare(`SELECT v.id,v.patientName,v.status,v.doctor,v.date,v.time,u.email AS contact,
       EXISTS(SELECT 1 FROM closed_hours h WHERE h.doctor=v.doctor AND h.date=v.date AND h.time=v.time) AS closed
       FROM clinic_visits v LEFT JOIN accounts u ON u.id=v.owner WHERE v.doctor=? ORDER BY v.date,v.time`).all(doctor);
-    return {visits:visits.map(v=>({...v,...paymentFields(v.id),...practice.impact(v),proposal:pending.get(v.id),lastResponse:lastResponse.get(v.id),canAbsent:v.status==="confirmed" && start(v.date,v.time)+absenceDelay<=Date.now()})),
+    return {visits:visits.map(v=>({...v,payment:payment.info(v),...practice.impact(v),proposal:pending.get(v.id),lastResponse:lastResponse.get(v.id),canAbsent:v.status==="confirmed" && start(v.date,v.time)+absenceDelay<=Date.now()})),
       hours:practice.hours(doctor,date)};
   }
   async function assistant(req,url,actor,reply) {
@@ -109,12 +105,19 @@ function coordination(db,{dateKey,validDate,practice,periods}) {
           db.prepare("INSERT OR IGNORE INTO closed_hours VALUES(?,?,?)").run(doctor,day,time);
         if(change.changes)event.run(actor,path,doctor+"/"+day+"/"+time);
       } else {
-        const match=/^appointments\/([\w-]+)\/(confirm|decline|absent|propose)$/.exec(path);
+        const match=/^appointments\/([\w-]+)\/(confirm|decline|absent|propose|cancel|refund)$/.exec(path);
         if(!match)fail(404,"Không tìm thấy thao tác.");
         const [,id,action]=match,visit=db.prepare("SELECT * FROM clinic_visits WHERE doctor=? AND id=?").get(doctor,id);
         if(!visit)fail(404,"Không tìm thấy lịch của bác sĩ.");
         if(body.previousDate!==undefined && (body.previousDate!==visit.date || body.previousTime!==visit.time))fail(409,"Lịch đã đổi giờ. Hãy làm mới trước khi tiếp tục.");
-        if(action==="propose"){
+        if(!["cancel","refund"].includes(action) && db.prepare("SELECT 1 FROM deposit_orders WHERE appointment=? AND cancelRequested=1").get(id))
+          fail(409,"Cần xử lý yêu cầu hủy trước.");
+        if(action==="cancel")payment.cancelVisit(visit,actor,true);
+        else if(action==="refund"){
+          const ref=db.prepare("SELECT ref FROM payments WHERE appointment=? AND current=1").get(id)?.ref;
+          if(!ref)fail(404,"Không tìm thấy khoản hoàn.");
+          payment.refund(ref,actor);
+        }else if(action==="propose"){
           if(!["pending","confirmed"].includes(visit.status))fail(409,"Lịch không còn cho phép đổi giờ.");
           available(doctor,body.date,body.time);
           const note=reason(body),old=pending.get(id);
@@ -130,7 +133,7 @@ function coordination(db,{dateKey,validDate,practice,periods}) {
           if((action==="confirm" || action==="decline") && pending.get(id))fail(409,"Đang chờ bệnh nhân phản hồi đề nghị đổi giờ.");
           const rules={confirm:["pending","confirmed"],decline:["pending","declined"],absent:["confirmed","absent"]};
           const [from,to]=rules[action];
-          if(visit.status!==to){
+          if(visit.status!==to && !(action==="confirm" && visit.status==="awaiting_payment")){
             if(visit.status!==from)fail(409,"Trạng thái lịch đã thay đổi.");
             if(action==="confirm")future(doctor,visit.date,visit.time);
             if(action==="decline" && start(visit.date,visit.time)<=Date.now())fail(409,"Lịch đã bắt đầu.");
@@ -142,11 +145,9 @@ function coordination(db,{dateKey,validDate,practice,periods}) {
               db.prepare("INSERT INTO decline_reasons VALUES(?,?)").run(id,note);
             }
             if(action==="absent" && start(visit.date,visit.time)+absenceDelay>Date.now())fail(409,"Khung giờ chưa kết thúc.");
-            db.prepare("UPDATE appointments SET status=? WHERE id=?").run(to,id);
-            if(action==="decline"){
-              const paid=db.prepare("UPDATE payments SET state='refund_pending',eligible=1 WHERE appointment=? AND state='paid' RETURNING ref").get(id);
-              if(paid)db.prepare("INSERT INTO payment_events(ref,actor,event,created) VALUES(?,?,'refund_pending',?)").run(paid.ref,actor,Date.now());
-            }
+            const status=action==="confirm"?payment.approve(visit):to;
+            db.prepare("UPDATE appointments SET status=? WHERE id=?").run(status,id);
+            if(action==="decline")payment.queueRefund(id,actor);
             event.run(actor,action,id);
           }
         }
@@ -180,7 +181,7 @@ function coordination(db,{dateKey,validDate,practice,periods}) {
         const date=action==="alternative"?choice.date:p.date,time=action==="alternative"?choice.time:p.time;
         if(typeof date!=="string" || typeof time!=="string")fail(400,"Chọn ngày và giờ khám.");
         available(p.doctor,date,time);
-        const status=action==="alternative"?"pending":"confirmed";
+        const status=action==="alternative"?"pending":payment.approve({id:p.appointment,date,time});
         try { db.prepare("UPDATE appointments SET date=?,time=?,status=? WHERE id=?").run(date,time,status,p.appointment); }
         catch(e){if(String(e.message).includes("UNIQUE"))fail(409,"Người khám đã có lịch ở giờ mới. Lịch cũ được giữ nguyên."); throw e;}
       }
@@ -191,4 +192,4 @@ function coordination(db,{dateKey,validDate,practice,periods}) {
   }
   return {assistant,respond,pending};
 }
-module.exports={coordination};
+module.exports={coordination,input};

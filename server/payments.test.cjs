@@ -1,139 +1,133 @@
 const test=require("node:test"), assert=require("node:assert/strict");
 const {DatabaseSync}=require("node:sqlite");
-const {randomBytes,scryptSync,createHmac}=require("node:crypto");
+const {randomBytes,scryptSync}=require("node:crypto");
 const http=require("node:http");
 const {createApi,dateKey}=require("./api.cjs");
-test("VNPay Sandbox booking and reconciliation with isolated signed fixtures",async t=>{
-  const db=new DatabaseSync(":memory:"),secret=randomBytes(32).toString("hex"),terminal="TESTONLY";
-  process.env.VNP_TMN_CODE=terminal;process.env.VNP_HASH_SECRET=secret;process.env.MEDCARE_PUBLIC_ORIGIN="https://test.invalid";
-  const now=Date.parse("2026-12-07T07:00:00+07:00");let clock=now;
+test("Mock deposits through the patient, assistant and admin APIs",async t=>{
+  const db=new DatabaseSync(":memory:");
+  const password=randomBytes(16).toString("hex"),salt=randomBytes(16).toString("hex"),email="admin@example.test";
+  let clock=Date.parse("2026-12-07T07:00:00+07:00");
   t.mock.method(Date,"now",()=>clock);
-  const password=randomBytes(16).toString("hex"),salt=randomBytes(16).toString("hex");
-  const api=createApi(db,{email:"admin@test.invalid",verifier:salt+":"+scryptSync(password,salt,64).toString("hex")});
+  const api=createApi(db,{email,verifier:salt+":"+scryptSync(password,salt,64).toString("hex")});
   require("../scripts/test-work-hours.cjs").allowTestHours(db);
   require("../scripts/demo-doctors.cjs").provisionDemoDoctors(db);
   const server=http.createServer(api.handler);
-  await new Promise(ok=>server.listen(0,"127.0.0.1",ok));t.after(async()=>{await new Promise(ok=>server.close(ok));api.close()});
-  const base="http://127.0.0.1:"+server.address().port+"/api/";
-  const call=(path,token,method="GET",body)=>fetch(base+path,{method,headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(body),redirect:"manual"});
-  const login=async(email,password)=>(await (await call("auth/login","","POST",{email,password})).json()).token;
-  const patient=async n=>(await (await call("auth/register","","POST",{name:"Test Patient "+n,email:n+"@example.test",password:"testing123"})).json()).token;
-  const a=await patient("one"),b=await patient("two"),assistant=await login("troly@example.test","troly1234");
-  const admin=(await (await call("admin/login","","POST",{email:"admin@test.invalid",password})).json()).token;
-  assert.ok(admin && assistant && a && b);
-  assert.equal((await call("admin/payments/fee",admin,"PUT",{doctor:"chau",amount:200000})).status,200);
-  const day=dateKey(3);
-  const booking=(request,time,token=a,extra={})=>call("appointments",token,"POST",{doctor:"chau",date:day,time,member:"self",request,expectedAmount:200000,...extra});
-  const list=async(token=a)=>(await call("appointments",token)).json();
-  const row=async(id,token=a)=>(await list(token)).find(a=>a.id===id);
-  let number=10000;
-  function callback(p,success,overrides={}){
-    const fields={vnp_TmnCode:terminal,vnp_TxnRef:p.ref,vnp_Amount:String(p.amount*100),vnp_TransactionNo:String(++number),
-      vnp_ResponseCode:success?"00":"24",vnp_TransactionStatus:success?"00":"02",...overrides};
-    const params=new URLSearchParams(fields);params.sort();
-    params.set("vnp_SecureHash",createHmac("sha512",secret).update(params.toString()).digest("hex"));
-    return "payments/ipn?"+params;
+  await new Promise(ok=>server.listen(0,"127.0.0.1",ok));
+  t.after(async()=>{await new Promise(ok=>server.close(ok));api.close()});
+  async function call(path,token,method="GET",body,status=200){
+    const response=await fetch("http://127.0.0.1:"+server.address().port+"/api/"+path,{
+      method,headers:{Authorization:"Bearer "+token},body:JSON.stringify(body)});
+    const data=await response.json();assert.equal(response.status,status,path+" "+JSON.stringify(data));return data;
   }
-  const notify=async path=>(await call(path,"")).json();
-  const create=async(req,time)=>{const res=await booking(req,time);assert.equal(res.status,201);return (await res.json()).find(v=>v.request===req)};
-  let paid;
-  await t.test("authenticated quote, racing bookings and mandatory server price",async()=>{
-    assert.equal((await booking("badprice","08:00",a,{expectedAmount:1})).status,409);
-    const race=await Promise.all([booking("racefirst","08:00"),booking("racesecond","08:00",b)]);
-    assert.deepEqual(race.map(r=>r.status).sort(),[201,409]);
+  const login=(p)=>call("auth/login","","POST",p);
+  const staff=(await login(require("../scripts/demo-doctors.cjs").assistant)).token;
+  const doctor=(await login(require("../scripts/demo-doctors.cjs").profiles[0])).token;
+  const admin=(await call("admin/login","","POST",{email,password})).token;
+  const [a,b]=await Promise.all(["one","two"].map(async name=>(await call("auth/register","","POST",{name,email:name+"@example.test",password},201)).token));
+  const day=dateKey(1),query="?doctor=chau&date="+day;
+  const book=async(time,extra={},token=a,date=day)=>{
+    const request=randomBytes(16).toString("hex");
+    const list=await call("appointments",token,"POST",{doctor:"chau",date,time,member:"self",request,...extra},201);
+    return list.find(v=>v.request===request);
+  };
+  const row=async v=>(await call("appointments",a)).find(r=>r.id===v.id);
+  const approve=(v,status=200)=>call("assistant/appointments/"+v.id+"/confirm"+query,staff,"PUT",{},status);
+  const start=(v,who=a,status=200)=>call("payments/"+v.id+"/checkout",who,"POST",{},status);
+  const resolve=(v,session,outcome,who=a,status=200)=>call("payments/"+v.id+"/resolve",who,"POST",{...session,outcome},status);
+  const refund=(ref)=>call("admin/payments/"+ref+"/refund",admin,"POST");
+  let v,paid;
+  await t.test("booking locks the slot and exposes only the server deposit",async()=>{
+    v=await book("08:00",{amount:1,status:"confirmed"});
+    assert.equal(v.status,"pending");assert.equal(v.payment.amount,150000);assert.equal(v.payment.expires,0);
+    await call("appointments",b,"POST",{doctor:"chau",date:day,time:"08:00",member:"self",request:"duplicate-slot"},409);
+    await start(v,a,409);await start(v,b,404);
+    await call("payments/"+v.id+"/simulate/success",a,"POST",{},404);
   });
-  await t.test("signed IPN confirms without browser and replay does not duplicate revenue",async()=>{
-    paid=await create("paid-one","08:30");
-    assert.equal((await call("payments/"+paid.id+"/simulate/success",a,"POST")).status,404);
-    assert.equal(paid.status,"awaiting_payment");
-    const checkout=await (await call("payments/"+paid.id+"/checkout",a,"POST")).json();
-    assert.equal(new URL(checkout.url).hostname,"sandbox.vnpayment.vn");
-    assert.equal((await call("payments/"+paid.id+"/checkout",b,"POST")).status,404);
-    assert.equal((await call("payments/return?vnp_ResponseCode=00","")).status,303);
-    assert.equal((await row(paid.id)).status,"awaiting_payment");
-    const ipn=callback(paid.payment,true);
-    assert.equal((await notify(ipn.replace("vnp_Amount=20000000","vnp_Amount=1"))).RspCode,"97");
-    assert.equal((await notify(callback(paid.payment,true,{vnp_Amount:"1"}))).RspCode,"04");
-    assert.equal((await notify(ipn)).RspCode,"00");assert.equal((await notify(ipn)).RspCode,"02");
-    assert.equal((await row(paid.id)).status,"pending");
-    assert.equal((await (await call("admin/payments",admin)).json()).net,200000);
+  await t.test("assistant checks coverage and approves only assigned appointments",async()=>{
+    const weekday=new Date(day).getUTCDay();
+    await call("admin/staffing",admin,"PUT",{specialty:"Tim mạch",weekday,shift:"am",minimum:50,target:50,active:true});
+    await approve(v,409);
+    await call("admin/staffing",admin,"PUT",{specialty:"Tim mạch",weekday,shift:"am",minimum:1,target:1,active:true});
+    await call("assistant/appointments/"+v.id+"/confirm"+query,a,"PUT",{},403);
+    await approve(v);await approve(v);
+    const held=await row(v);assert.equal(held.status,"awaiting_payment");assert.equal(held.payment.expires,clock+900000);
+    assert.equal((await call("appointment-notices",a)).kind,"awaiting_payment");
+    const other=await book("08:30",{doctor:"anh"});
+    await call("assistant/appointments/"+other.id+"/confirm?doctor=anh&date="+day,staff,"PUT",{},403);
   });
-  await t.test("failure and timeout release slots; late success requests refund",async()=>{
-    const failed=await create("failed-one","09:00");
-    await notify(callback(failed.payment,false));assert.equal((await row(failed.id)).payment.state,"failed");
-    const retry=await create("retry-one","09:00");
-    clock+=16*60000;
-    assert.equal((await row(retry.id)).payment.state,"expired");
-    await create("new-owner","09:00");
-    await notify(callback(retry.payment,true));
-    assert.equal((await row(retry.id)).status,"cancelled");assert.equal((await row(retry.id)).payment.state,"refund_pending");
+  await t.test("fail, cancel checkout and retry within one deadline; duplicate outcomes are harmless",async()=>{
+    await start(v,b,404);await start(v,doctor,403);await start(v,staff,403);
+    const first=await start(v);
+    assert.deepEqual(await start(v),first);
+    await resolve(v,{ref:first.ref,ticket:"invalid"},"success",a,403);
+    await resolve(v,first,"success",b,404);
+    await resolve(v,first,"failure");await resolve(v,first,"failure");
+    assert.equal((await row(v)).status,"awaiting_payment");
+    clock+=1000;
+    const second=await start(v);await resolve(v,second,"cancel");
+    assert.equal((await row(v)).payment.state,"cancelled");assert.equal((await row(v)).status,"awaiting_payment");
+    const last=await start(v);
+    await Promise.all([resolve(v,last,"success"),resolve(v,last,"success")]);
+    await resolve(v,first,"success",a,409);
+    paid=await row(v);
+    assert.equal(paid.status,"confirmed");
+    assert.deepEqual(paid.payment.attempts.map(p=>p.outcome),["paid","cancelled","failed"]);
+    assert.ok(paid.payment.attempts.every(p=>p.method==="Mock Payment" && p.amount===150000 && p.finished && !("ticket" in p)));
+    assert.equal(new Set(paid.payment.attempts.map(p=>p.ref)).size,3);
+    assert.equal((await call("admin/payments",admin)).net,150000);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM payment_events WHERE ref=? AND event='paid'").get(last.ref).n,1);
   });
-  await t.test("cancellation and refund requests are scoped, eligible and idempotent",async()=>{
-    assert.equal((await call("appointments/"+paid.id,a,"DELETE")).status,200);
-    const path="payments/"+paid.id+"/refund";
-    assert.equal((await call(path,b,"POST")).status,404);
-    for(let i=0;i<2;i++)assert.equal((await call(path,a,"POST")).status,200);
-    assert.equal((await row(paid.id)).payment.state,"refund_pending");
-    assert.equal(db.prepare("SELECT count(*) AS n FROM payment_events WHERE ref=? AND event='refund_pending'").get(paid.payment.ref).n,1);
-  });
-  await t.test("exact 24-hour refund cutoff, and 24-hour and one-hour reminders",async()=>{
-    const initial=clock;
-    const early=await create("cutoff-early","13:30"),late=await create("cutoff-late","14:00");
-    await notify(callback(early.payment,true));await notify(callback(late.payment,true));
-    const approved=await create("reminder-approved","14:30");
-    await notify(callback(approved.payment,true));
-    assert.equal((await call("assistant/appointments/"+approved.id+"/confirm?doctor=chau&date="+day,assistant,"PUT",{})).status,200);
-    assert.equal((await call("appointments/"+approved.id,a,"DELETE")).status,409);
-    assert.equal((await row(approved.id)).payment.state,"paid");
-    assert.equal((await row(approved.id)).status,"confirmed");
-    clock=Date.parse(day+"T13:30:00+07:00")-86400000;
-    async function readReminders(){
-      let n=await (await call("appointment-notices",a)).json();const reminders=[];
-      while(n){if(n.kind==="reminder")reminders.push(n);n=await (await call("appointment-notices/"+n.id,a,"DELETE")).json()}
-      return reminders;
+  await t.test("expires at fifteen minutes and releases slots even with an open or failed attempt",async()=>{
+    const holds=[];
+    for(const [time,action] of [["09:00","none"],["09:30","failure"],["10:00","open"]]){
+      const visit=await book(time);await approve(visit);const session=action==="none"?null:await start(visit);
+      if(action==="failure")await resolve(visit,session,"failure");
+      holds.push({visit,session});
     }
-    await call("appointments/"+early.id,a,"DELETE");
-    assert.equal((await call("payments/"+early.id+"/refund",a,"POST")).status,200);
-    clock=Date.parse(day+"T14:30:00+07:00")-86400000;
-    assert.ok((await readReminders()).some(n=>n.time==="14:30" && n.remaining===86400000));
-    clock=Date.parse(day+"T14:30:00+07:00")-3600000;
-    assert.ok((await readReminders()).some(n=>n.time==="14:30" && n.remaining===3600000));
-    assert.deepEqual(await readReminders(),[]);
+    clock+=899999;assert.equal((await row(holds[0].visit)).status,"awaiting_payment");
+    clock++;
+    const slots=await call("slots"+query,a);
+    for(const {visit} of holds){assert.equal((await row(visit)).status,"cancelled");assert.ok(slots.find(s=>s.time===visit.time).available)}
+    await resolve(holds[2].visit,holds[2].session,"success",a,409);
+    assert.equal((await row(holds[1].visit)).payment.attempts[0].outcome,"failed");
+    await book("09:00",{},b);
+  });
+  await t.test("declines notify patients and never open checkout",async()=>{
+    const rejected=await book("10:30",{},b);
+    await call("assistant/appointments/"+rejected.id+"/decline"+query,staff,"PUT",{reason:"Phòng khám tạm nghỉ."});
+    assert.equal((await call("appointment-notices",b)).kind,"declined");
+    await start(rejected,b,409);
+  });
+  await t.test("policy snapshot, cancellation, authorized full refund and demo revenue",async()=>{
+    await call("admin/payments/policy",admin,"PUT",{amount:180000,reviewHours:48});
+    assert.equal((await row(v)).payment.amount,150000);
+    const late=await book("14:00");await approve(late);await resolve(late,await start(late),"success");
+    const path="assistant/appointments/"+late.id+"/";
     await call("appointments/"+late.id,a,"DELETE");
-    assert.equal((await call("payments/"+late.id+"/refund",a,"POST")).status,409);
-    clock=initial;
+    assert.equal((await row(late)).payment.cancelRequested,true);
+    await call(path+"cancel"+query,staff,"PUT");assert.equal((await row(late)).payment.refundAmount,180000);
+    await call(path+"refund?doctor=anh&date="+day,staff,"PUT",{},403);
+    await call(path+"refund"+query,staff,"PUT");await call(path+"refund"+query,staff,"PUT");
+    await call("appointments/"+v.id,a,"DELETE");
+    assert.equal((await row(v)).status,"cancelled");await refund(paid.payment.ref);await refund(paid.payment.ref);
+    assert.equal((await call("admin/payments",admin)).net,0);
+    await call("admin/payments",staff,"GET",undefined,401);
+    await call("admin/payments/policy",a,"PUT",{amount:1,reviewHours:0},401);
   });
-  await t.test("assistant can mark a paid no-show but cannot change payments",async()=>{
-    const visit=await create("absent-one","10:00");await notify(callback(visit.payment,true));
-    assert.equal((await call("assistant/appointments/"+visit.id+"/confirm?doctor=chau&date="+day,assistant,"PUT",{})).status,200);
-    clock=Date.parse(day+"T12:00:00+07:00");
-    assert.equal((await call("assistant/appointments/"+visit.id+"/absent?doctor=chau&date="+day,assistant,"PUT",{})).status,200);
-    assert.equal((await row(visit.id)).status,"absent");assert.equal((await row(visit.id)).payment.state,"paid");
-    assert.equal((await call("admin/payments",assistant)).status,401);
-    assert.equal((await call("admin/payments/"+paid.payment.ref+"/refund",assistant,"POST")).status,401);
-  });
-  await t.test("refund approval requires signed gateway evidence and tolerates lost response",async sub=>{
-    const admin=(await (await call("admin/login","","POST",{email:"admin@test.invalid",password})).json()).token;
-    const original=global.fetch;let sends=0;
-    sub.mock.method(global,"fetch",(url,options)=>{
-      if(!String(url).startsWith("https://sandbox.vnpayment.vn/"))return original(url,options);
-      sends++;
-      const command=JSON.parse(options.body);
-      assert.equal(command.vnp_TransactionType,"02");
-      assert.equal(command.vnp_Amount,20000000);
-      throw new Error("simulated timeout");
-    });
-    const path="admin/payments/"+paid.payment.ref;
-    assert.equal((await call(path+"/refund",admin,"POST")).status,409);
-    assert.equal((await call(path+"/refund",admin,"POST")).status,409);
-    assert.equal(sends,1);
-    assert.equal((await call(path+"/reconcile",admin,"POST",{})).status,409);
-    const proof={vnp_ResponseId:"123",vnp_Command:"refund",vnp_ResponseCode:"00",vnp_Message:"Success",vnp_TmnCode:terminal,
-      vnp_TxnRef:paid.payment.ref,vnp_Amount:20000000,vnp_BankCode:"TEST",vnp_PayDate:"20261210110000",vnp_TransactionNo:"56789",
-      vnp_TransactionType:"02",vnp_TransactionStatus:"00",vnp_OrderInfo:"MedCare refund "+paid.payment.ref};
-    proof.vnp_SecureHash=createHmac("sha512",secret).update(Object.values(proof).join("|")).digest("hex");
-    assert.equal((await call(path+"/reconcile",admin,"POST",proof)).status,200);
-    assert.equal((await row(paid.id)).payment.state,"refunded");
-    assert.equal((await call(path+"/refund",admin,"POST")).status,409);
+  await t.test("verified insurance precedes deposit offset, excess refund and remaining charge",async()=>{
+    for(const [time,insured,total,covered,balance,excess] of [["14:00",true,500000,420000,0,100000],["13:30",false,300000,0,120000,0]]){
+      const visit=await book(time,{insured},a,dateKey());
+      await approve(visit);const session=await start(visit);await resolve(visit,session,"success");
+      const path="admin/payments/"+session.ref+"/settle",bill={total,covered,verification:insured?"demo-verified":""};
+      await call(path,admin,"POST",bill,409);
+      await call("doctor/appointments/"+visit.id+"/start",doctor,"PUT",{});
+      await call("doctor/appointments/"+visit.id+"/result",doctor,"PUT",{summary:"Kết quả thử nghiệm"});
+      if(insured)await call(path,admin,"POST",{...bill,verification:""},409);
+      await call(path,admin,"POST",bill);await call(path,admin,"POST",bill);
+      const result=(await row(visit)).payment.bill;
+      assert.deepEqual(result,{total,covered,applied:Math.min(180000,total-covered),balance,excess});
+      if(excess){await refund(session.ref);assert.equal((await row(visit)).payment.state,"refunded")}
+    }
+    assert.equal((await call("admin/payments",admin)).net,260000);
   });
 });

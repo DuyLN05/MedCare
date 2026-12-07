@@ -34,3 +34,30 @@ test("upgrade preserves historical results, unexamined bookings and repeated dem
     assert.deepEqual(db.prepare("SELECT doctor FROM assistant_assignments WHERE active=1").all().map(v=>v.doctor),["chau"]);
   }
 });
+
+test("open legacy checkout returns to review; paid history and new deadlines survive restart",t=>{
+  const dir=mkdtempSync(join(tmpdir(),"medcare-deposit-upgrade-")),file=join(dir,"legacy.sqlite");
+  t.after(()=>rmSync(dir,{recursive:true}));
+  const db=new DatabaseSync(file);
+  try{
+    db.exec(`CREATE TABLE appointments(id TEXT PRIMARY KEY,owner TEXT,doctor TEXT,date TEXT,time TEXT,member TEXT,status TEXT,request TEXT,UNIQUE(owner,request));
+      CREATE TABLE payments(appointment TEXT PRIMARY KEY,ref TEXT UNIQUE NOT NULL,amount INTEGER NOT NULL,state TEXT NOT NULL,
+        created INTEGER NOT NULL,expires INTEGER NOT NULL,gatewayNo TEXT UNIQUE,refundRequest TEXT,eligible INTEGER NOT NULL DEFAULT 0);
+      INSERT INTO appointments VALUES('old-open','patient','chau','2099-01-01','08:00','self','awaiting_payment','a');
+      INSERT INTO appointments VALUES('old-paid','patient','chau','2099-01-01','08:30','self','confirmed','b');
+      INSERT INTO payments VALUES('old-open','demo-original-open',150000,'processing',1,2,NULL,NULL,0);
+      INSERT INTO payments VALUES('old-paid','demo-original-paid',125000,'paid',1,2,NULL,NULL,0);`);
+    createApi(file).close();
+    assert.equal(db.prepare("SELECT status FROM appointments WHERE id='old-open'").get().status,"pending");
+    assert.equal(db.prepare("SELECT state FROM payments WHERE ref='demo-original-open'").get().state,"cancelled");
+    assert.equal(db.prepare("SELECT amount FROM deposit_orders WHERE appointment='old-paid'").get().amount,125000);
+    const expires=Date.now()+900000;
+    db.prepare("UPDATE deposit_orders SET expires=? WHERE appointment='old-open'").run(expires);
+    db.exec("UPDATE appointments SET status='awaiting_payment' WHERE id='old-open'");
+    createApi(file).close();
+    assert.equal(db.prepare("SELECT status FROM appointments WHERE id='old-open'").get().status,"awaiting_payment");
+    assert.equal(db.prepare("SELECT expires FROM deposit_orders WHERE appointment='old-open'").get().expires,expires);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM payments").get().n,2);
+    assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check,"ok");
+  }finally{db.close()}
+});

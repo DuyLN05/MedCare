@@ -35,6 +35,9 @@ function clinic(db,{times,dateKey,validDate,periods,official,coverage}){
     INSERT INTO appointment_decisions(appointment,owner,kind,date,time)
       VALUES(NEW.id,NEW.owner,NEW.status,NEW.date,NEW.time);
   END;
+  CREATE TRIGGER IF NOT EXISTS notify_deposit_due AFTER UPDATE OF status ON appointments
+  WHEN OLD.status='pending' AND NEW.status='awaiting_payment'
+  BEGIN INSERT INTO appointment_decisions(appointment,owner,kind,date,time) VALUES(NEW.id,NEW.owner,'awaiting_payment',NEW.date,NEW.time); END;
   CREATE TABLE IF NOT EXISTS completion_notices(
     id INTEGER PRIMARY KEY AUTOINCREMENT, appointment TEXT NOT NULL UNIQUE, owner TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS completion_by_owner ON completion_notices(owner,id);
@@ -57,7 +60,7 @@ function clinic(db,{times,dateKey,validDate,periods,official,coverage}){
     SELECT a.id, a.owner, a.doctor, EXISTS (
       SELECT 1 FROM appointments visit
       WHERE visit.owner=a.owner AND visit.member=a.member AND visit.doctor=a.doctor
-        AND (visit.status IN ('pending','confirmed','in_progress') OR
+        AND (visit.status IN ('awaiting_payment','pending','confirmed','in_progress') OR
           EXISTS (SELECT 1 FROM visit_results result WHERE result.appointment=visit.id))
     ) AS canChat FROM appointments a;
   COMMIT;
@@ -93,7 +96,7 @@ function clinic(db,{times,dateKey,validDate,periods,official,coverage}){
  function workTimes(doctor,date){return times.filter(time=>official(doctor,date,time))}
  function impact(v){
    const flags=periods.flags(v);
-   if(flags.affected || !["pending","confirmed"].includes(v.status) || Date.parse(v.date+"T"+v.time+":00+07:00")<=Date.now())return flags;
+   if(flags.affected || !["awaiting_payment","pending","confirmed"].includes(v.status) || Date.parse(v.date+"T"+v.time+":00+07:00")<=Date.now())return flags;
    return coverage(v.doctor,v.date)(v.time)?{}:{affected:true,urgent:false};
  }
  function hours(doctor,date){
@@ -162,7 +165,7 @@ function clinic(db,{times,dateKey,validDate,periods,official,coverage}){
    }
    const begin=/^\/api\/doctor\/appointments\/([\w-]+)\/start$/.exec(url.pathname);
    if(begin && req.method==="PUT"){
-     const started=db.prepare("UPDATE appointments SET status='in_progress' WHERE doctor=? AND id=? AND status='confirmed' AND date=? AND NOT EXISTS (SELECT 1 FROM visit_results WHERE appointment=appointments.id)").run(doctor,begin[1],dateKey());
+     const started=db.prepare("UPDATE appointments SET status='in_progress' WHERE doctor=? AND id=? AND status='confirmed' AND date=? AND NOT EXISTS (SELECT 1 FROM deposit_orders o WHERE o.appointment=appointments.id AND o.cancelRequested=1) AND NOT EXISTS (SELECT 1 FROM visit_results WHERE appointment=appointments.id)").run(doctor,begin[1],dateKey());
      if(!started.changes){
        const visit=db.prepare("SELECT status FROM clinic_visits WHERE doctor=? AND id=?").get(doctor,begin[1]);
        if(!visit)return reply(404,{error:"Không tìm thấy lịch khám."});

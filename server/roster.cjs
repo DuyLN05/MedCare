@@ -89,7 +89,7 @@ function roster(db,{directory,periods,dateKey,validDate}){
       sql("SELECT 1 FROM doctor_accounts WHERE doctor=?").get(d.id) &&
       !sql("SELECT 1 FROM roster_requests WHERE doctor=? AND date=? AND shift=? AND (status IN ('pending','coordination','ready') OR (kind<>'work' AND status='approved'))").get(d.id,r.date,r.shift) &&
       hours.every(t=>!official(d.id,r.date,t) && free(d.id,r.date,t)) &&
-      !sql("SELECT 1 FROM appointments WHERE doctor=? AND date=? AND time BETWEEN ? AND ? AND status IN ('pending','confirmed','in_progress')").get(d.id,r.date,hours[0],hours.at(-1)));
+      !sql("SELECT 1 FROM appointments WHERE doctor=? AND date=? AND time BETWEEN ? AND ? AND status IN ('awaiting_payment','pending','confirmed','in_progress')").get(d.id,r.date,hours[0],hours.at(-1)));
   }
   function mark(r,status,actor,feedback){
     sql("UPDATE roster_requests SET status=?,actor=?,decided=CURRENT_TIMESTAMP,feedback=? WHERE id=?").run(status,actor,feedback,r.id);
@@ -100,7 +100,7 @@ function roster(db,{directory,periods,dateKey,validDate}){
     if(!who || !future(r.returnDate,r.returnShift) || (r.date===r.returnDate&&r.shift===r.returnShift))return false;
     const hours=hoursOf(r.returnShift);
     return hours.every(t=>official(who,r.returnDate,t)&&!official(r.doctor,r.returnDate,t)&&free(r.doctor,r.returnDate,t))
-      && !sql("SELECT 1 FROM appointments WHERE doctor=? AND date=? AND time BETWEEN ? AND ? AND status IN ('pending','confirmed','in_progress')").get(r.doctor,r.returnDate,hours[0],hours.at(-1))
+      && !sql("SELECT 1 FROM appointments WHERE doctor=? AND date=? AND time BETWEEN ? AND ? AND status IN ('awaiting_payment','pending','confirmed','in_progress')").get(r.doctor,r.returnDate,hours[0],hours.at(-1))
       && !sql("SELECT 1 FROM roster_requests WHERE doctor IN (?,?) AND date=? AND shift=? AND status IN ('pending','coordination','ready')").get(who,r.doctor,r.returnDate,r.returnShift);
   }
   function urgentPreview(id,date,shift){

@@ -40,9 +40,6 @@ test("Patient booking retry, family records, offline unlock and account switch",
   await click("Tạo tài khoản");
   assert.equal((await registration).postDataJSON().email, email);
   await click("Tài khoản cá nhân");
-  await click("Đăng xuất");
-  await click("Dùng thử với dữ liệu mẫu");
-  await click("Tài khoản cá nhân");
   await click("Hồ sơ gia đình");
   await click("Thêm thành viên");
   await field("Họ và tên").fill("Thành viên thử");
@@ -64,7 +61,7 @@ test("Patient booking retry, family records, offline unlock and account switch",
   await field("Tìm bác sĩ").fill("nguyen thanh tung");
   await text("1 bác sĩ phù hợp").waitFor();
   await click("Đặt lịch");
-  await click("Trần Thu Hà");
+  await click("Thành viên thử");
   const [, month, day] = dateKey(1).split("-");
   await p.getByRole("button",{name:new RegExp(day+"/"+month+"$")}).click();
   await click("08:00");
@@ -89,7 +86,7 @@ test("Patient booking retry, family records, offline unlock and account switch",
   await click("Thử lại yêu cầu vừa gửi");
   await text("Đã gửi yêu cầu đặt lịch").waitFor();
   await click("Xem lịch hẹn của tôi");
-  const visit = p.getByRole("button",{name:/Nguyễn Thanh Tùng.*Trần Thu Hà/});
+  const visit = p.getByRole("button",{name:/Nguyễn Thanh Tùng.*Thành viên thử/});
   assert.equal(await visit.count(), 1);
   await visit.click();
   await click("Hủy lịch hẹn");
@@ -101,7 +98,7 @@ test("Patient booking retry, family records, offline unlock and account switch",
   await field("Nhập lại mã PIN").fill("738204");
   await click("Tạo mã PIN và mở sổ");
   await click("Đơn thuốc");
-  await click("Trần Thu Hà");
+  await click("Thành viên thử");
   await click("Thêm hồ sơ");
   await field("Tên hồ sơ").fill("Đơn thử của mẹ");
   await field("Tên thuốc và cách dùng theo đơn").fill("Nội dung chép từ đơn thử");
@@ -120,9 +117,9 @@ test("Patient booking retry, family records, offline unlock and account switch",
   assert.equal(await text("Đơn thử của mẹ").count(), 0);
   await field("Mã PIN").fill("738204");
   await click("Mở khóa");
-  await click("Nguyễn Minh Anh");
+  await click("Người thử email");
   assert.equal(await text("Đơn thử của mẹ").count(), 0);
-  await click("Trần Thu Hà");
+  await click("Thành viên thử");
   await text("Đơn thử của mẹ").click();
   await text("Nội dung chép từ đơn thử").waitFor();
   await p.waitForFunction(() => Array.from(document.images).some(img =>
@@ -172,6 +169,12 @@ test("Patient booking retry, family records, offline unlock and account switch",
     method:"POST", headers:{Authorization:"Bearer " + demoToken}
   });
   assert.equal(demo.status, 200);
+  // Pre-upgrade device bookings retain access to their chat history.
+  const legacy=new DatabaseSync(join(dataDir,"booking.sqlite"));
+  try{
+    const owner=require("node:crypto").createHash("sha256").update(demoToken).digest("hex");
+    legacy.prepare("INSERT INTO appointments VALUES(?,?,?,?,?,?,?,?)").run("old-device",owner,"chau",dateKey(2),"09:30","self","pending","device-test");
+  }finally{legacy.close()}
   const assistant=await browser.newPage({viewport:{width:320,height:650}});
   await assistant.goto(url);
   await assistant.getByLabel("Email hoặc số điện thoại",{exact:true}).fill("troly@example.test");

@@ -11,8 +11,6 @@ test("Shared slots, private appointments, retries and cancellation", async (t) =
     await new Promise((resolve) => server.close(resolve));
     api.close();
   });
-  const a = randomBytes(32).toString("hex"),
-    b = randomBytes(32).toString("hex");
   const call = (token, path, method = "GET", data) =>
     fetch("http://127.0.0.1:" + server.address().port + "/api/" + path, {
       method,
@@ -22,6 +20,10 @@ test("Shared slots, private appointments, retries and cancellation", async (t) =
       },
       body: data ? JSON.stringify(data) : undefined,
     });
+  const [a,b]=await Promise.all(["first","second"].map(async name=>{
+    const response=await call("", "auth/register","POST",{name,email:name+"@example.test",password:randomBytes(16).toString("hex")});
+    return (await response.json()).token;
+  }));
   for (const token of [a, b])
     assert.equal((await call(token, "session", "POST")).status, 200);
   await t.test("invalid sessions and invalid dates rejected", async () => {

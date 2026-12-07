@@ -6,11 +6,13 @@
 
 ## Điều phối lịch trong bản phát triển
 
-Khi bác sĩ báo bận bằng lời, trợ lý được phân công ghi nhận khoảng bận và gửi đề nghị đổi giờ cho bệnh nhân. Trợ lý xác nhận lịch. Trong ngày hẹn, bác sĩ mở lịch đã xác nhận để bắt đầu khám, ghi kết quả và xác nhận đơn thuốc. Bệnh nhân phản hồi trước khi lịch được chuyển giờ. Xem [hướng dẫn ba vai trò, migration và tài khoản demo](docs/MEDCARE_ROLE_WORKFLOW.md).
+Khi bác sĩ báo bận bằng lời, trợ lý được phân công ghi nhận khoảng bận và gửi đề nghị đổi giờ cho bệnh nhân. Trợ lý duyệt lịch, sau đó bệnh nhân có 15 phút để đặt cọc mô phỏng và xác nhận chỗ khám. Trong ngày hẹn, bác sĩ mở lịch đã xác nhận để bắt đầu khám, ghi kết quả và xác nhận đơn thuốc. Bệnh nhân phản hồi trước khi lịch được chuyển giờ. Xem [hướng dẫn ba vai trò, migration và tài khoản demo](docs/MEDCARE_ROLE_WORKFLOW.md).
+
+Xem [hướng dẫn đặt cọc mô phỏng, quyết toán BHYT và hoàn cọc](docs/MEDCARE_PAYMENTS.md).
 
 ## Quản trị bác sĩ
 
-Để cập nhật hồ sơ bác sĩ cho APK, mở đường dẫn `/admin` trên máy chủ API của ứng dụng. Đăng nhập bằng email và mật khẩu quản trị, chọn bác sĩ và lưu thay đổi. Trang quản trị cho phép thêm, xem, sửa, xóa hồ sơ và tải ảnh JPEG, PNG hoặc WebP từ máy tính hoặc điện thoại. Ảnh được thu nhỏ trước khi lưu. Bác sĩ có lịch khám hoặc tài khoản liên kết được giữ lại để bảo toàn lịch sử. Ứng dụng đọc lại hồ sơ khi mở và khi quay về từ nền có kết nối mạng. Máy chủ cấu hình email trong `MEDCARE_PROFILE_ADMIN_EMAIL` và giá trị kiểm tra mật khẩu trong `MEDCARE_PROFILE_ADMIN_VERIFIER` (salt 16 byte dạng hex, dấu hai chấm và kết quả scrypt 64 byte dạng hex, dùng chuỗi hex của salt làm đầu vào). Phiên quản trị chỉ dùng cho danh mục hồ sơ.
+Để cập nhật hồ sơ bác sĩ cho APK, mở đường dẫn `/admin` trên máy chủ API của ứng dụng. Đăng nhập bằng email và mật khẩu quản trị, chọn bác sĩ và lưu thay đổi. Trang quản trị cho phép thêm, xem, sửa, xóa hồ sơ và tải ảnh JPEG, PNG hoặc WebP từ máy tính hoặc điện thoại. Ảnh được thu nhỏ trước khi lưu. Bác sĩ có lịch khám hoặc tài khoản liên kết được giữ lại để bảo toàn lịch sử. Ứng dụng đọc lại hồ sơ khi mở và khi quay về từ nền có kết nối mạng. Máy chủ cấu hình email trong `MEDCARE_PROFILE_ADMIN_EMAIL` và giá trị kiểm tra mật khẩu trong `MEDCARE_PROFILE_ADMIN_VERIFIER` (salt 16 byte dạng hex, dấu hai chấm và kết quả scrypt 64 byte dạng hex, dùng chuỗi hex của salt làm đầu vào). Phiên quản trị cũng cho phép quản lý định mức nhân lực, chính sách đặt cọc và giao dịch mô phỏng.
 
 ## Demo quản trị cục bộ
 
@@ -30,7 +32,7 @@ Nếu đang dùng 1.0.3, hãy cài APK 1.0.4 và chọn **Cập nhật** để g
 
 Mở liên kết trên điện thoại Android và cài đặt APK. Bản này kết nối với máy chủ MedCare trên Railway. Để thử trên hai điện thoại, bệnh nhân chọn **Tạo tài khoản**, chọn bác sĩ và gửi yêu cầu đặt lịch. Trên điện thoại còn lại, bác sĩ đăng nhập bằng tài khoản được cấp rồi xác nhận yêu cầu trong **Lịch khám**. Nếu đã cài bản cũ, chọn **Cập nhật** khi Android hỏi.
 
-Ngay sau khi gửi yêu cầu đặt lịch, bệnh nhân có thể mở **Lịch hẹn**, chọn lịch đang **Chờ bác sĩ xác nhận** rồi nhấn **Nhắn tin với bác sĩ**. Hai bên cũng có thể mở biểu tượng **Tin nhắn** để trao đổi trước và sau buổi khám. Chọn **Chỉ hiện hội thoại chưa đọc** để tìm tin cần trả lời.
+Ngay sau khi gửi yêu cầu đặt lịch, bệnh nhân có thể mở **Lịch hẹn**, chọn lịch đang **Chờ trợ lý xác nhận** rồi nhấn **Nhắn tin với bác sĩ**. Hai bên cũng có thể mở biểu tượng **Tin nhắn** để trao đổi trước và sau buổi khám. Chọn **Chỉ hiện hội thoại chưa đọc** để tìm tin cần trả lời.
 
 ## Chạy trên điện thoại
 
@@ -76,7 +78,7 @@ Chạm **Cỡ chữ** (biểu tượng **Aa** trên điện thoại), chọn **C
 | Chức năng | Thao tác |
 | --- | --- |
 | Tìm bác sĩ | Mở **Tìm bác sĩ**, nhập tên có dấu hoặc không dấu, chọn chuyên khoa và mức đánh giá. Chạm trái tim để lưu bác sĩ. |
-| Đặt lịch còn trống | Bệnh nhân chọn người khám, ngày, giờ và bấm **Gửi yêu cầu đặt lịch**. Khung giờ được giữ trong lúc chờ. Trợ lý phụ trách mở **Chờ xác nhận** và bấm **Xác nhận lịch**. Bệnh nhân xem trạng thái hoặc hủy trong **Lịch hẹn**. |
+| Đặt lịch còn trống | Bệnh nhân chọn người khám, ngày, giờ và bấm **Gửi yêu cầu đặt lịch**. Khung giờ được giữ trong lúc chờ. Trợ lý phụ trách mở **Chờ xác nhận** và bấm **Xác nhận lịch**. Bệnh nhân mở **Lịch hẹn**, chọn lịch đã duyệt và đặt cọc mô phỏng trong 15 phút. |
 | Quản lý đơn thuốc gia đình | Thêm thành viên trong **Hồ sơ gia đình**. Vào **Sổ y bạ điện tử → Thêm hồ sơ → Đơn thuốc**, chọn người sở hữu rồi nhập tên thuốc và cách dùng theo đơn. Có thể sửa, xóa, đính kèm ảnh và lọc theo người hoặc loại hồ sơ. |
 | Bệnh án ngoại tuyến | Mở khóa sổ, tạo **Bệnh án** hoặc **Xét nghiệm**. Trên điện thoại, bấm **Chụp ảnh**, cấp quyền camera, chụp và lưu. Ngắt mạng rồi mở lại hồ sơ để xem nội dung và ảnh. |
 

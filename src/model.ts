@@ -13,7 +13,12 @@ export type Member = {
   year: string;
 };
 export type Appointment = {
-  payment?:{simulated?:boolean;ref:string;amount:number;state:string;expires:number;eligible:boolean}|null;
+  payment?:{
+    simulated:boolean;deposit:boolean;ref:string;amount:number;state:string;expires:number;
+    reviewHours?:number;insured:boolean;cancelRequested:boolean;refundAmount:number;
+    attempts:{ref:string;state:string;outcome:string;amount:number;method:string;created:number;finished?:number;refundAmount:number}[];
+    bill?:{total:number;covered:number;applied:number;balance:number;excess:number};
+  }|null;
   affected?:boolean;
   urgent?:boolean;
   declineReason?:string;
@@ -87,17 +92,17 @@ export function isUpcoming(a: Pick<Appointment, "status" | "date" | "time">) {
     Date.parse(a.date + "T" + a.time + ":00+07:00") > Date.now()
   );
 }
-export const paymentLabels:Record<string,string>={processing:"Đang chờ thanh toán",paid:"Thanh toán thành công",failed:"Thanh toán thất bại",expired:"Hết hạn thanh toán",cancelled:"Đã hủy thanh toán",refund_pending:"Đang hoàn tiền",refunded:"Đã hoàn tiền"};
+export const paymentLabels:Record<string,string>={due:"Chưa thanh toán",processing:"Đang xử lý",paid:"Thanh toán thành công",failed:"Thanh toán thất bại",expired:"Hết hạn thanh toán",cancelled:"Đã hủy thanh toán",refund_pending:"Đang hoàn tiền",refunded:"Đã hoàn tiền"};
 export const money=(amount:number)=>amount.toLocaleString("vi-VN")+" ₫";
 export function appointmentLabel(a: Pick<Appointment, "status" | "date" | "time" | "proposal">) {
   if (a.proposal) return "Chờ phản hồi";
   if (a.status === "awaiting_payment") return "Chờ thanh toán";
-  if (a.status === "completed") return "Đã khám";
+  if (a.status === "completed") return "Đã hoàn thành";
   if (a.status === "in_progress") return "Đang khám";
-  if (a.status === "absent") return "Vắng mặt";
+  if (a.status === "absent") return "Không đến khám";
   if (a.status === "declined") return "Đã từ chối";
   if (a.status === "cancelled") return "Đã hủy";
-  if (a.status === "pending") return isUpcoming(a) ? "Chờ xác nhận" : "Quá giờ chưa xác nhận";
+  if (a.status === "pending") return isUpcoming(a) ? "Chờ trợ lý xác nhận" : "Quá giờ chưa xác nhận";
   return "Đã xác nhận";
 }
 export function ident(bytes = 12) {

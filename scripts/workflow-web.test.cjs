@@ -50,9 +50,14 @@ test("patient request, assistant proposal, physician result and patient vault",{
   await button(assistant,"Xóa tìm kiếm").click();
   await button(assistant,"Xác nhận lịch").click();
   const returningPatient=await login("benhnhan@example.test","benhnhan123");
-  await returningPatient.getByText("Lịch hẹn đã được xác nhận",{exact:true}).waitFor();
+  await button(returningPatient,"Xem lịch và đặt cọc mô phỏng").click();
+  await button(returningPatient,"Mở thanh toán mô phỏng").click();
+  await button(returningPatient,"Thanh toán thành công (Demo)").click();
+  await returningPatient.getByText("Thanh toán thành công",{exact:true}).waitFor();
+  await button(returningPatient,"Đóng").click();
+  await returningPatient.reload();
+  await returningPatient.getByText("Kết quả thanh toán mô phỏng",{exact:true}).waitFor();
   await button(returningPatient,"Đã đọc").click();
-  await returningPatient.getByText("Lịch hẹn đã được xác nhận",{exact:true}).waitFor({state:"hidden"});
   await returningPatient.close();
   const fixtureDb=new (require("node:sqlite").DatabaseSync)(join(dataDir,"booking.sqlite"));
   try {
@@ -71,6 +76,7 @@ test("patient request, assistant proposal, physician result and patient vault",{
   await button(assistant,"Ghi nhận giờ bận khẩn").click();
   await assistant.getByText("Đã khóa khoảng bận.",{exact:true}).waitFor();
   await button(patient,"Làm mới lịch hẹn").click();
+  if(await patient.getByText("Kết quả thanh toán mô phỏng",{exact:true}).isVisible())await button(patient,"Đã đọc").click();
   await patient.getByText("Lịch khám cần điều phối",{exact:true}).waitFor();
   await button(patient,"Đã đọc").click();
   await patient.getByRole("button",{name:/Lịch bị ảnh hưởng/}).waitFor();
