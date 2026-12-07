@@ -926,7 +926,7 @@ function Shell() {
         <Dialog title={{
           payment:notice.kind==="payment" && notice.ref.startsWith("demo-")?"Kết quả thanh toán mô phỏng":"Thông báo giao dịch",
           confirmed:"Lịch hẹn đã được xác nhận",
-          awaiting_payment:"Lịch hẹn chờ thanh toán",
+          awaiting_payment:"Trợ lý đã xác nhận giờ khám",
           proposal:"Phòng khám đề nghị đổi lịch",
           declined:"Lịch hẹn đã bị từ chối",
           completed:"Bác sĩ xác nhận đã khám xong",
@@ -945,6 +945,7 @@ function Shell() {
             <T bold={700}>{notice.kind === "rescheduled" ? "Lịch mới: " : notice.kind==="proposal" ? "Giờ đề xuất · " : ""}{notice.time} · {dayText(notice.date,true)}</T>
           </View>
           {notice.kind==="payment" && <T>{paymentLabels[notice.event]} · {money(notice.amount)}{"\n"}Mã giao dịch {notice.ref}</T>}
+          {notice.kind==="awaiting_payment" && <T>Bạn hãy đặt cọc trong thời gian giữ chỗ để hệ thống chốt lịch.</T>}
           {notice.kind==="awaiting_payment" && <Button label="Xem lịch và đặt cọc mô phỏng" onPress={async()=>{
             const id=notice.appointment;
             if(await acknowledgeNotice()){go("appointments");const v=appointments.find(a=>a.id===id);if(v)setDetails(v)}

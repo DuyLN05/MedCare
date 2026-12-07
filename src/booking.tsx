@@ -83,6 +83,9 @@ function PaymentPanel({item,onChange}:{item:Appointment;onChange:(list:Appointme
       <T size={14} color="#285D54" bold={700}>{p.simulated?"Tiền đặt cọc mô phỏng":"Giao dịch trước nâng cấp"}</T>
       <T size={28} bold={700} color="#124B43">{money(p.amount)}</T>
       <T size={14}>{paymentLabels[state]}</T>
+      {p.deposit && item.status==="pending" && p.state==="due" && <T size={14}>Bạn có thể đặt cọc sau khi trợ lý xác nhận giờ khám.</T>}
+      {waiting && <T size={14}>Trợ lý đã xác nhận giờ khám. Hệ thống sẽ chốt lịch khi bạn đặt cọc thành công.</T>}
+      {p.deposit && item.status==="confirmed" && p.state==="paid" && <T size={14}>Hệ thống đã chốt lịch khám của bạn.</T>}
     </View>
     <T size={13}>Mã lịch hẹn · {item.id}</T>
     {p.simulated && <>
@@ -398,7 +401,7 @@ export function Booking({
             . {d.name} lúc {done.time}, ngày {dayText(done.date, true)} tại{" "}
             {d.clinic}.
           </T>
-          <T size={14}>Sau khi trợ lý duyệt, bạn có 15 phút để đặt cọc mô phỏng trong chi tiết lịch hẹn.</T>
+          <T size={14}>Sau khi trợ lý xác nhận giờ khám, bạn có 15 phút để đặt cọc mô phỏng trong chi tiết lịch hẹn. Hệ thống tự động chốt lịch khi thanh toán thành công.</T>
           <Button label="Xem lịch hẹn của tôi" onPress={viewAppointments} />
         </View>
       ) : (

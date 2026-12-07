@@ -97,6 +97,7 @@ function SchedulePanel({doctor}:{doctor:string}){
        {v.lastResponse?.status==="alternative_requested" && v.status==="pending" && <T bold={700} color={teal}>Bệnh nhân đã chọn giờ mới · Chờ trợ lý xác nhận</T>}
        {v.lastResponse?.status==="rejected" && <T>Bệnh nhân đã từ chối giờ {v.lastResponse.time} · {dayText(v.lastResponse.date,true)}</T>}
        {v.proposal && <T>Chờ phản hồi · {v.proposal.time} · {dayText(v.proposal.date,true)}</T>}
+       {v.status==="pending" && !v.proposal && v.payment?.deposit && v.payment.state==="due" && <T size={13}>Khi bạn xác nhận, bệnh nhân có 15 phút để đặt cọc. Hệ thống tự động chốt lịch khi nhận được tiền cọc.</T>}
        <View style={[row,{flexWrap:"wrap",gap:8}]}>
        {v.status==="pending" && !v.proposal && <><Button label="Xác nhận lịch" style={{backgroundColor:teal}} disabled={busy||!!v.closed||v.affected} onPress={()=>update(path+"confirm",expected)}/>
          <Button variant="outline" label="Từ chối lịch" disabled={busy} onPress={()=>{setDecline(v);setReason("");setError("")}}/></>}
