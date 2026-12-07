@@ -124,17 +124,13 @@ test("Patient booking retry, family records, offline unlock and account switch",
   await text("Nội dung chép từ đơn thử").waitFor();
   await p.waitForFunction(() => Array.from(document.images).some(img =>
     img.src.startsWith("data:image") && img.complete && img.naturalWidth > 0));
-  await click("Chỉnh sửa");
-  await field("Tên hồ sơ").fill("Đơn thử đã sửa");
-  await click("Lưu hồ sơ");
-  await text("Đơn thử đã sửa").waitFor();
-  await text("Đơn thử đã sửa").click();
+  assert.equal(await button("Chỉnh sửa").count(),0);
   await click("Xóa");
   await click("Giữ lại");
   await text("Nội dung chép từ đơn thử").waitFor();
   await p.keyboard.press("Escape");
   await click("Khóa sổ");
-  assert.equal(await text("Đơn thử đã sửa").count(), 0);
+  assert.equal(await text("Đơn thử của mẹ").count(), 0);
   await ctx.setOffline(false);
   await click("Tài khoản cá nhân");
   await click("Đăng xuất");
@@ -147,7 +143,7 @@ test("Patient booking retry, family records, offline unlock and account switch",
   await click("Tạo tài khoản");
   await click("Sổ y bạ");
   await field("Mã PIN mới").waitFor();
-  assert.equal(await text("Đơn thử đã sửa").count(), 0);
+  assert.equal(await text("Đơn thử của mẹ").count(), 0);
   await click("Cỡ chữ");
   await click("Chữ lớn");
   await click("Xong");
@@ -285,6 +281,7 @@ test("Patient booking retry, family records, offline unlock and account switch",
   await click("Tạo mã PIN và mở sổ");
   await click("Tải lại kết quả");
   await text("Kết quả kiểm thử liên thông").waitFor();
+  assert.equal(await button("Chỉnh sửa").count(),0);
   await p.keyboard.press("Escape");
   await text("Đơn thuốc tim mạch").click();
   await text("1. Paracetamol 500 mg — 2 viên\n1 viên/lần · 2 lần/ngày").waitFor();
@@ -295,7 +292,9 @@ test("Patient booking retry, family records, offline unlock and account switch",
   await reopened.getByRole("button",{name:"Mở khóa",exact:true}).click();
   await reopened.getByText("Đơn thuốc tim mạch",{exact:true}).click();
   await reopened.getByText("1. Paracetamol 500 mg — 2 viên\n1 viên/lần · 2 lần/ngày",{exact:true}).waitFor();
-  await reopened.getByRole("button",{name:"Chỉnh sửa",exact:true}).click();
+  assert.equal(await reopened.getByRole("button",{name:"Chỉnh sửa",exact:true}).count(),0);
+  await reopened.keyboard.press("Escape");
+  await reopened.getByRole("button",{name:"Thêm hồ sơ",exact:true}).click();
   await reopened.getByLabel("Tên hồ sơ",{exact:true}).fill("Bản nháp đang mở");
   await p.reload();
   await field("Mã PIN").fill("625731");

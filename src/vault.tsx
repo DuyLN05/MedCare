@@ -46,6 +46,7 @@ import {
   specialties,
 } from "./ui";
 const kinds: RecordKind[] = ["Đơn thuốc", "Xét nghiệm", "Bệnh án"];
+const canEditRecord = (record: HealthRecord) => record.kind === "Xét nghiệm";
 const colors = {
   "Đơn thuốc": ["#8761BA", "#F2EAFB"],
   "Xét nghiệm": ["#238777", "#E5F5EC"],
@@ -368,6 +369,11 @@ export function Vault({
   }
   function save() {
     if (!draft) return;
+    const original = records.find(r => r.id === draft.id);
+    if (original && !canEditRecord(original)) {
+      setFormError("Bệnh án và đơn thuốc đã lưu không thể chỉnh sửa.");
+      return;
+    }
     const dt = new Date(draft.date + "T12:00:00Z");
     if (
       !draft.title.trim() ||
@@ -622,7 +628,7 @@ export function Vault({
             </>
           ) : (
             <View style={[row, { gap: 8 }]}>
-              <Button
+              {canEditRecord(selected) && <Button
                 icon={Pencil}
                 label="Chỉnh sửa"
                 onPress={() => {
@@ -630,7 +636,7 @@ export function Vault({
                   setSelected(null);
                   setFormError("");
                 }}
-              />
+              />}
               <Button
                 variant="danger"
                 icon={Trash2}

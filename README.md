@@ -79,7 +79,7 @@ Chạm **Cỡ chữ** (biểu tượng **Aa** trên điện thoại), chọn **C
 | --- | --- |
 | Tìm bác sĩ | Mở **Tìm bác sĩ**, nhập tên có dấu hoặc không dấu, chọn chuyên khoa và mức đánh giá. Chạm trái tim để lưu bác sĩ. |
 | Đặt lịch còn trống | Bệnh nhân chọn người khám, ngày, giờ và bấm **Gửi yêu cầu đặt lịch**. Khung giờ được giữ trong lúc chờ. Trợ lý phụ trách mở **Chờ xác nhận** và bấm **Xác nhận lịch**. Bệnh nhân mở **Lịch hẹn**, chọn lịch đã duyệt và đặt cọc mô phỏng trong 15 phút. |
-| Quản lý đơn thuốc gia đình | Thêm thành viên trong **Hồ sơ gia đình**. Vào **Sổ y bạ điện tử → Thêm hồ sơ → Đơn thuốc**, chọn người sở hữu rồi nhập tên thuốc và cách dùng theo đơn. Có thể sửa, xóa, đính kèm ảnh và lọc theo người hoặc loại hồ sơ. |
+| Quản lý đơn thuốc gia đình | Thêm thành viên trong **Hồ sơ gia đình**. Vào **Sổ y bạ điện tử → Thêm hồ sơ → Đơn thuốc**, chọn người sở hữu rồi nhập tên thuốc và cách dùng theo đơn. Bệnh nhân có thể đính kèm ảnh khi tạo hồ sơ. Sau khi lưu, bệnh án và đơn thuốc chỉ cho xem hoặc xóa. Quy tắc này áp dụng cả ngoại tuyến và với kết quả do bác sĩ lập. Hồ sơ xét nghiệm vẫn cho phép chỉnh sửa. |
 | Bệnh án ngoại tuyến | Mở khóa sổ, tạo **Bệnh án** hoặc **Xét nghiệm**. Trên điện thoại, bấm **Chụp ảnh**, cấp quyền camera, chụp và lưu. Ngắt mạng rồi mở lại hồ sơ để xem nội dung và ảnh. |
 
 Các lịch hẹn dùng múi giờ Việt Nam. Việc xác nhận và hủy lịch cần kết nối máy chủ để đồng bộ khung giờ giữa các thiết bị. Dữ liệu bác sĩ, đánh giá, tên cơ sở, hồ sơ và lịch hẹn khởi tạo đều phục vụ trình diễn. Để thử tranh chấp lịch, dùng hai thiết bị hoặc hai hồ sơ trình duyệt cùng kết nối một máy chủ.
@@ -91,7 +91,7 @@ npm run build:web
 npm run api
 ```
 
-Mở [bản web đã đóng gói](http://localhost:3001) một lần khi có mạng để service worker lưu giao diện, phông chữ và ảnh minh họa. Đăng nhập hoặc mở hồ sơ trên thiết bị. Tạo PIN, lưu một hồ sơ có ảnh, bật chế độ Offline trong công cụ phát triển của trình duyệt rồi tải lại trang. Mở khóa bằng cùng mã PIN để xem hoặc sửa hồ sơ. Service worker và bảo mật Web Crypto cần localhost hoặc HTTPS.
+Mở [bản web đã đóng gói](http://localhost:3001) một lần khi có mạng để service worker lưu giao diện, phông chữ và ảnh minh họa. Đăng nhập hoặc mở hồ sơ trên thiết bị. Tạo PIN, lưu một hồ sơ có ảnh, bật chế độ Offline trong công cụ phát triển của trình duyệt rồi tải lại trang. Mở khóa bằng cùng mã PIN để xem hồ sơ hoặc chỉnh sửa xét nghiệm. Service worker và bảo mật Web Crypto cần localhost hoặc HTTPS.
 
 Bản điện thoại đã cài với JavaScript đóng gói sẵn có thể khởi động ngoại tuyến. Khi chạy phát triển qua Metro, giữ kết nối đến khi ứng dụng tải xong mã nguồn.
 
