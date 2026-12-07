@@ -4,6 +4,8 @@
 
 ## Tải APK cho Android
 
+Bản Android hiện tại là [**MedCare 1.0.3**](https://github.com/DuyLN05/MedCare/releases/tag/android-v1.0.3).
+
 [**Tải MedCare.apk**](https://github.com/DuyLN05/MedCare/releases/latest/download/MedCare.apk) · [**Mở MedCare trên web**](https://medcare-api-production-35bb4122.up.railway.app/)
 
 Mở liên kết trên điện thoại Android và cài đặt APK. Bản này kết nối với máy chủ MedCare trên Railway. Để thử trên hai điện thoại, bệnh nhân chọn **Tạo tài khoản**, chọn bác sĩ và gửi yêu cầu đặt lịch. Trên điện thoại còn lại, bác sĩ đăng nhập bằng tài khoản được cấp rồi xác nhận yêu cầu trong **Lịch khám**. Nếu đã cài bản cũ, chọn **Cập nhật** khi Android hỏi.
