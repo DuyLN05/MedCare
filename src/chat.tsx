@@ -125,6 +125,21 @@ export function AppointmentChat({id, role, recipient, detail, close}: {
   const {width,height} = useWindowDimensions(), compact = width < 600;
   const insets = useSafeAreaInsets(), {large} = useReading();
   const [photo,setPhoto] = useState<string | null>(null);
+  useEffect(()=>{
+    if (Platform.OS !== "web" || !photo) return;
+    const escape = (event:KeyboardEvent)=>{
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.type === "keyup") setPhoto(null);
+    };
+    window.addEventListener("keydown",escape,true);
+    window.addEventListener("keyup",escape,true);
+    return ()=>{
+      window.removeEventListener("keydown",escape,true);
+      window.removeEventListener("keyup",escape,true);
+    };
+  },[photo]);
   const openPhoto = useCallback((uri:string)=>{
     Keyboard.dismiss();
     setPhoto(uri);

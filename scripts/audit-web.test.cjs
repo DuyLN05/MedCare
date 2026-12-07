@@ -206,7 +206,9 @@ test("Patient booking retry, family records, offline unlock and account switch",
   await doctor.getByLabel("Ảnh tin nhắn phóng to",{exact:true}).waitFor();
   await doctorClick("Đóng ảnh");
   await doctorClick("Phóng to ảnh trong tin nhắn");
+  await doctor.getByLabel("Ảnh tin nhắn phóng to",{exact:true}).waitFor();
   await doctor.keyboard.press("Escape");
+  await composer.waitFor();
   assert.equal(await composer.inputValue(),"Bản nháp kiểm tra");
   await doctor.setViewportSize({width:390,height:844});
   await doctorClick("Quay lại");
