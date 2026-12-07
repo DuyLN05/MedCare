@@ -2,6 +2,9 @@
   "build": {
     "preview": {
       "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://medcare-api-production-35bb4122.up.railway.app"
+      },
       "android": { "buildType": "apk" }
     }
   }

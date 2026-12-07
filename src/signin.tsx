@@ -41,6 +41,8 @@ import {
   panel,
   row,
 } from "./ui";
+import { create } from "zustand";
+import { normalizeLoginId } from "../shared/login-id";
 import { useReading } from "./reading";
 
 function SignIn({
@@ -54,7 +56,7 @@ function SignIn({
     wide = width >= 840;
   const { large } = useReading();
   const [register, setRegister] = useState(false),
-    [email, setEmail] = useState(""),
+    [identifier, setIdentifier] = useState(""),
     [password, setPassword] = useState(""),
     [name, setName] = useState("");
   const [visible, setVisible] = useState(false),
@@ -87,8 +89,8 @@ function SignIn({
         setError("Vui lòng nhập họ và tên của bạn.");
         return;
       }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-        setError("Vui lòng nhập email hợp lệ, ví dụ ten@email.com.");
+      if (!normalizeLoginId(identifier)) {
+        setError("Nhập email hoặc số điện thoại hợp lệ, ví dụ 0912 345 678.");
         return;
       }
       if (!password || (register && password.length < 8)) {
@@ -104,12 +106,14 @@ function SignIn({
     setBusy(true);
     setError("");
     try {
+      // Older API versions read email directly for both registration and login.
+      const loginId = identifier.includes("@") ? { email: identifier } : { identifier };
       const session = demo
         ? await deviceSession()
         : await request<Session>(
             "auth/" + (register ? "register" : "login"),
             "POST",
-            register ? { email, password, name } : { email, password },
+            register ? { ...loginId, password, name } : { ...loginId, password },
           );
       await enter(session);
     } catch (e) {
@@ -240,15 +244,13 @@ function SignIn({
                 />
               )}
               <Field
-                label="Email"
-                placeholder="ten@email.com"
-                keyboardType="email-address"
-                autoComplete="email"
+                label="Email hoặc số điện thoại"
+                autoComplete="username"
                 autoCapitalize="none"
                 autoCorrect={false}
                 maxLength={254}
-                value={email}
-                onChangeText={setEmail}
+                value={identifier}
+                onChangeText={setIdentifier}
                 editable={!busy}
               />
               <View style={{ gap: 6 }}>
@@ -258,7 +260,6 @@ function SignIn({
                 <View style={{ position: "relative" }}>
                   <Field
                     accessibilityLabel="Mật khẩu"
-                    placeholder={register ? "Ít nhất 8 ký tự" : "Nhập mật khẩu"}
                     secureTextEntry={!visible}
                     autoComplete={
                       register ? "new-password" : "current-password"
@@ -366,7 +367,7 @@ function SignIn({
         <Dialog title="Trợ giúp đăng nhập" onClose={() => setHelp(false)}>
           <T>
             Chọn Tạo tài khoản cho lần đầu sử dụng. Các lần sau, đăng nhập bằng
-            email và mật khẩu đã đăng ký. Bác sĩ dùng tài khoản do phòng khám cấp.
+            email hoặc số điện thoại cùng mật khẩu đã đăng ký. Bác sĩ dùng tài khoản do phòng khám cấp.
           </T>
           <T>
             Để xem dữ liệu từ phiên bản cũ trên máy này, chọn Mở hồ sơ trên
@@ -379,24 +380,25 @@ function SignIn({
   );
 }
 
+const useSessionStore = create<{ session: Session | null }>(() => ({ session: null }));
+
 export function AccountGate({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null),
-    [loading, setLoading] = useState(true),
+  const session = useSessionStore(state => state.session);
+  const [loading, setLoading] = useState(true),
     [error, setError] = useState("");
-  const channel = useRef<BroadcastChannel | null>(null),
-    current = useRef<Session | null>(null);
+  const channel = useRef<BroadcastChannel | null>(null);
+  const revision = useRef(0);
   const apply = useCallback((s: Session | null) => {
-    current.current = s;
-    setSession(s);
+    revision.current++;
+    useSessionStore.setState({ session: s });
   }, []);
   useEffect(() => {
-    let live = true,
-      version = 0;
+    let live = true;
     async function restore() {
-      const v = ++version;
+      const v = ++revision.current;
       try {
         const s = await savedSession();
-        if (live && v === version && current.current?.token !== s?.token)
+        if (live && v === revision.current && useSessionStore.getState().session?.token !== s?.token)
           apply(s);
       } catch {
         if (live) setError("Chưa thể đọc phiên đã lưu trên thiết bị.");
@@ -427,7 +429,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
   }
   const leave = useCallback(
     async (expired = false) => {
-      const old = current.current;
+      const old = useSessionStore.getState().session;
       if (!old) return;
       const latest = await savedSession();
       if (latest && latest.token !== old.token) {
@@ -452,7 +454,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
     [apply],
   );
   const expired = useCallback(() => {
-    if (session && current.current?.token === session.token)
+    if (session && useSessionStore.getState().session?.token === session.token)
       void leave(true).catch(() =>
         setError("Chưa thể đóng phiên trên thiết bị."),
       );

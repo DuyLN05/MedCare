@@ -11,6 +11,7 @@ import {
   Star,
   UserRound,
 } from "lucide-react-native";
+import { ApiFailure } from "./session";
 import { useApi } from "./api";
 import { AppointmentChat } from "./chat";
 import {
@@ -203,10 +204,8 @@ export function Booking({
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
-    [done, setDone] = useState<Pick<
-      Appointment,
-      "date" | "time" | "member"
-    > | null>(null),
+    [uncertain, setUncertain] = useState(false),
+    [done, setDone] = useState<Appointment | null>(null),
     [refresh, setRefresh] = useState(0);
   const pending = useRef(false),
     request = useRef({ key: "", id: "" });
@@ -247,10 +246,13 @@ export function Booking({
         request: request.current.id,
       });
       onChange(list);
-      setDone({ date, time, member });
+      const saved = list.find(a => a.request === request.current.id);
+      if (!saved) { viewAppointments(); return; }
+      setDone(saved);
     } catch (e) {
       setError((e as Error).message);
-      setRefresh((v) => v + 1);
+      setUncertain(!(e instanceof ApiFailure) || e.status >= 500);
+      if (e instanceof ApiFailure && e.status === 409) setRefresh((v) => v + 1);
     } finally {
       pending.current = false;
       setBusy(false);
@@ -267,7 +269,7 @@ export function Booking({
         <View style={{ alignItems: "center", gap: 14, padding: 12 }}>
           <CheckCircle2 size={48} color={C.green} />
           <T size={18} bold={700}>
-            Chờ bác sĩ xác nhận
+            {appointmentLabel(done)}
           </T>
           <T color={C.muted} style={{ textAlign: "center" }}>
             {members.find((m) => m.id === done.member)?.name} khám với {d.title}
@@ -303,6 +305,7 @@ export function Booking({
                 key={m.id}
                 label={m.name}
                 selected={member === m.id}
+                disabled={busy || uncertain}
                 onPress={() => setMember(m.id)}
               />
             ))}
@@ -322,6 +325,7 @@ export function Booking({
                     setError("");
                     setDate(day);
                   }}
+                  disabled={busy || uncertain}
                   selected={active}
                   key={day}
                   style={{
@@ -353,7 +357,7 @@ export function Booking({
                 <Tap
                   selected={time === s.time}
                   key={s.time}
-                  disabled={!s.available || busy}
+                  disabled={!s.available || busy || uncertain}
                   onPress={() => setTime(s.time)}
                   style={{
                     paddingHorizontal: 14,
@@ -390,8 +394,9 @@ export function Booking({
             </T>
           )}
           <Problem message={error} />
+          {uncertain && <Button label="Kiểm tra lịch hẹn của tôi" variant="outline" onPress={viewAppointments} disabled={busy}/>}
           <Field label="Ghi chú (không bắt buộc)" placeholder="Nhập ghi chú cho bác sĩ…"
-            multiline maxLength={1000} editable={!busy} value={note} onChangeText={setNote}
+            multiline maxLength={1000} editable={!busy && !uncertain} value={note} onChangeText={setNote}
             style={{minHeight:80,textAlignVertical:"top"}}/>
           {error && !slots.length && !loading && (
             <Button
@@ -404,7 +409,7 @@ export function Booking({
             />
           )}
           <Button
-            label={busy ? "Đang gửi…" : "Gửi yêu cầu đặt lịch"}
+            label={busy ? "Đang gửi…" : uncertain ? "Thử lại yêu cầu vừa gửi" : "Gửi yêu cầu đặt lịch"}
             icon={Check}
             disabled={!time || busy || loading}
             onPress={book}

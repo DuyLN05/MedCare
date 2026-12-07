@@ -12,7 +12,10 @@ function storage() {
       "CREATE TABLE IF NOT EXISTS kv (id TEXT PRIMARY KEY, value TEXT NOT NULL)",
     );
     return db;
-  })());
+  })().catch(error => {
+    dbPromise = undefined;
+    throw error;
+  }));
 }
 async function raw(id: string) {
   return (

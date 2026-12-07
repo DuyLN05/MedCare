@@ -13,6 +13,7 @@ export type Member = {
   year: string;
 };
 export type Appointment = {
+  request?: string;
   canChat?: 0 | 1;
   threadId?: string;
   note?: string | null;

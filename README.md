@@ -1,6 +1,6 @@
 # MedCare — Doctor Booking & Health Record
 
-Đồ án **Đề tài 08 · Đặt lịch khám bệnh và sổ y bạ điện tử**, môn *Xây dựng ứng dụng trên thiết bị di động*. Ứng dụng dùng Expo SDK 58, React Native và TypeScript, có giao diện tiếng Việt cho Android, iOS và web.
+Đồ án **Đề tài 08 · Đặt lịch khám bệnh và sổ y bạ điện tử**, học phần *Phát triển Ứng dụng Di động — React Native & Expo Ecosystem*. Ứng dụng dùng Expo SDK 58, React Native và TypeScript, quản lý phiên đăng nhập bằng Zustand và có giao diện tiếng Việt cho Android, iOS và web.
 
 ## Tải APK cho Android
 
@@ -12,7 +12,7 @@ Ngay sau khi gửi yêu cầu đặt lịch, bệnh nhân có thể mở **Lịc
 
 ## Chạy trên điện thoại
 
-Để thử hai vai trò trên máy phát triển, chạy `npm run accounts:demo` trong thư mục dự án, rồi chọn **Đăng nhập** trong ứng dụng.
+Khi khởi động qua Metro, máy chủ phát triển tự tạo các tài khoản thử dưới đây. Nếu chạy API độc lập, chạy `npm run accounts:demo` với cùng thư mục dữ liệu của máy chủ thử nghiệm, rồi chọn **Đăng nhập** trong ứng dụng.
 
 | Vai trò | Email | Mật khẩu thử |
 | --- | --- | --- |
@@ -40,7 +40,9 @@ Mở [MedCare trên cổng 8443](http://localhost:8443). Bản này có đầy �
 
 ## Đăng nhập và cỡ chữ
 
-Lần đầu sử dụng, chọn **Tạo tài khoản**, nhập họ tên, email và mật khẩu từ 8 ký tự. Các lần sau, chọn **Đăng nhập**. Để thoát tài khoản, mở biểu tượng hồ sơ ở góc trên bên phải rồi chọn **Đăng xuất**.
+Chọn **Tạo tài khoản**, nhập họ tên, điền **Email hoặc số điện thoại** và đặt mật khẩu từ 8 đến 128 ký tự. Khi đăng nhập lại, dùng email hoặc số điện thoại đã đăng ký cùng mật khẩu đó. Với số Việt Nam, `0912 345 678` và `+84 912 345 678` được nhận diện là cùng một số.
+
+Bệnh nhân đăng xuất trong mục **Cá nhân**. Trên điện thoại, bác sĩ mở **Tài khoản → Đăng xuất tài khoản**.
 
 Tại màn hình đăng nhập, **Dùng thử với dữ liệu mẫu** mở hồ sơ trình diễn của thiết bị. Nếu máy từng chạy phiên bản cũ hoặc đã dùng thử, nút này có tên **Mở hồ sơ trên thiết bị**. Lịch hẹn, thành viên và sổ y bạ cũ vẫn truy cập được tại đây. Tài khoản mới bắt đầu với hồ sơ riêng.
 
@@ -71,7 +73,7 @@ Bản điện thoại đã cài với JavaScript đóng gói sẵn có thể kh�
 ## Dữ liệu và bảo mật
 
 - **Máy chủ đặt lịch** dùng Node.js và SQLite. Ràng buộc duy nhất trên lịch đang hiệu lực ngăn trùng bác sĩ hoặc trùng người khám trong cùng khung giờ. Mỗi yêu cầu đặt có mã riêng để có thể thử lại khi kết nối gián đoạn.
-- **Tài khoản cá nhân** dùng email và mật khẩu. Máy chủ lưu mật khẩu đã băm bằng scrypt với salt riêng, chỉ lưu mã băm của token phiên và áp dụng hạn dùng 30 ngày. Đăng nhập cùng tài khoản trên các thiết bị cho phép xem cùng lịch hẹn. Thành viên gia đình, bác sĩ đã lưu và sổ y bạ được lưu riêng theo từng tài khoản trên mỗi thiết bị. Phiên còn hiệu lực có thể mở lại sổ ngoại tuyến. Khi đăng xuất ngoại tuyến, phiên trên máy được đóng, token trên máy chủ có thể còn hiệu lực đến khi hết hạn.
+- **Tài khoản cá nhân.** Máy chủ lưu mật khẩu đã băm bằng scrypt với salt riêng, chỉ lưu mã băm của token phiên và áp dụng hạn dùng 30 ngày. Đăng nhập cùng tài khoản trên các thiết bị cho phép xem cùng lịch hẹn. Thành viên gia đình, bác sĩ đã lưu và sổ y bạ được lưu riêng theo từng tài khoản trên mỗi thiết bị. Phiên còn hiệu lực có thể mở lại sổ ngoại tuyến. Khi đăng xuất ngoại tuyến, phiên trên máy được đóng, token trên máy chủ có thể còn hiệu lực đến khi hết hạn.
 - **Điện thoại** lưu dữ liệu trong SQLite, mã hóa AES-256-GCM bằng `expo-crypto`. Khóa mã hóa nằm trong `expo-secure-store`. `expo-local-authentication` xác thực trước khi mở hồ sơ. Tệp ảnh lấy từ `expo-image-picker` được đưa vào nội dung mã hóa. [Tài liệu Expo ImagePicker](https://docs.expo.dev/versions/latest/sdk/imagepicker/)
 - **Trình duyệt** lưu sổ y bạ mã hóa trong IndexedDB. Khóa được dẫn xuất từ PIN bằng PBKDF2-SHA256 với salt ngẫu nhiên. Mỗi lần lưu dùng IV mới cho AES-GCM. Gia đình, lịch hẹn và mục yêu thích dùng kho dữ liệu giao diện riêng.
 - Sổ tự khóa khi rời mục hoặc đưa ứng dụng xuống nền. Khi quên PIN web, dữ liệu sổ đã mã hóa không thể khôi phục từ máy chủ. Xóa dữ liệu ứng dụng hoặc trình duyệt sẽ làm mất sổ cục bộ.
@@ -82,6 +84,8 @@ Chạy `npm run api` trên máy chủ Node. Cổng mặc định là 3001, có t
 
 Trước khi tạo bản cài điện thoại, đặt `EXPO_PUBLIC_API_URL` trong `.env.local` thành URL HTTPS của máy chủ, ví dụ `https://medcare.example.edu`. Ứng dụng tự thêm đường dẫn `/api`. Bản web đóng gói gọi API cùng nguồn khi được phục vụ bằng `npm run api`.
 
+Để bật đăng ký bằng số điện thoại trên bản triển khai, cập nhật API rồi phát hành bản ứng dụng có ô **Email hoặc số điện thoại**. Nếu nhập email hợp lệ nhưng gặp “Kiểm tra lại email và mật khẩu.”, hãy kiểm tra phiên bản ứng dụng và API đang kết nối. Bản ứng dụng trong repository gửi email qua trường `email` mà API cũ và mới đều hỗ trợ; số điện thoại dùng trường `identifier` của API mới.
+
 ## Kiểm tra mã nguồn
 
 ```sh
@@ -90,7 +94,9 @@ npm test
 npm run build:web
 ```
 
-Các kiểm thử API dùng SQLite trong bộ nhớ, bao gồm hai phiên đặt cùng khung giờ, đặt trùng người khám, gửi lại yêu cầu, cách ly lịch giữa các phiên và hủy lịch để trả giờ trống.
+Các kiểm thử API dùng SQLite riêng cho kiểm thử, bao gồm đăng ký và đăng nhập bằng email hoặc số điện thoại, ngăn đăng ký trùng số, tranh khung giờ, gửi lại yêu cầu và phân quyền giữa bệnh nhân với bác sĩ.
+
+Sau khi build web, chạy `node --test scripts/audit-web.test.cjs` trên máy có Playwright và Chromium để thử hai vai trò qua giao diện. Cách cấu hình trình duyệt, tạo dữ liệu giả và kiểm tra camera, sinh trắc, sổ ngoại tuyến trên điện thoại nằm trong [checklist demo](docs/MEDCARE_DEMO_CHECKLIST.md). Xem [ma trận kiểm thử](docs/MEDCARE_TEST_MATRIX.md) và [báo cáo đối chiếu đề tài](docs/MEDCARE_AUDIT.md) để tra phạm vi đã xác minh trong đợt rà soát.
 
 | Tệp hoặc thư mục | Nội dung |
 | --- | --- |

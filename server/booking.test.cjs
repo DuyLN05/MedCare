@@ -71,6 +71,13 @@ test("Shared slots, private appointments, retries and cancellation", async (t) =
       );
     },
   );
+  await t.test("retry returns the current visit with its original request identifier", async () => {
+    const retry = await call(owner, "appointments", "POST", body);
+    const matches = (await retry.json()).filter(row => row.request === body.request);
+    assert.equal(matches.length, 1);
+    assert.equal(matches[0].id, booked.id);
+    assert.equal(matches[0].status, "pending");
+  });
   await t.test(
     "availability reflects cancellation and sessions isolate records",
     async () => {

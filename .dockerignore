@@ -4,6 +4,7 @@
 server/*.test.cjs
 !shared/
 !shared/catalog.json
+!shared/login-id.js
 !package*.json
 !app.json
 !App.tsx
@@ -16,3 +17,4 @@ server/*.test.cjs
 !assets/**
 !scripts/
 !scripts/offline.cjs
+!scripts/demo-doctors.cjs

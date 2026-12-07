@@ -6,7 +6,7 @@ import {removePickerCopy} from "./photo";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {useApi} from "./api";
 import {ChevronLeft, ImagePlus, MessageCircle, Send, X} from "lucide-react-native";
-import {Appointment, Doctor, ident} from "./model";
+import {Appointment, Doctor, dayText, ident} from "./model";
 import {Button, C, Dialog, Person, Problem, T, Tap, panel, row} from "./ui";
 import {readableSize, useReading} from "./reading";
 
@@ -14,7 +14,10 @@ type Role = "doctor" | "patient";
 type Message = {id:number; sender:Role; text:string; createdAt:string; hasImage:number};
 type Batch = {messages:Message[]; more:boolean};
 
-type ChatVisit = Pick<Appointment,"id"|"doctor"|"threadId"|"patientName"|"canChat">;
+type ChatVisit = Pick<Appointment,"id"|"doctor"|"threadId"|"patientName"|"canChat"|"date"|"time">;
+export function chatVisitTime(visit: Pick<Appointment,"date"|"time">) {
+  return "Lịch khám " + visit.time + " · " + dayText(visit.date, true);
+}
 function recipientName(visit:ChatVisit, role:Role, getDoctor:(id:string)=>Doctor) {
   if (role === "doctor") return visit.patientName || "Người bệnh";
   const doctor = getDoctor(visit.doctor);
@@ -72,15 +75,23 @@ export function FloatingChat({visits,role}:{visits:ChatVisit[];role:Role}) {
       {hasUnread && <UnreadDot/>}
     </Tap>
     {open && (active && selected ? <AppointmentChat key={selected} id={selected} role={role}
-      recipient={recipientName(active,role,getDoctor)} close={()=>setSelected(null)}/> :
+      recipient={recipientName(active,role,getDoctor)} detail={role === "doctor" ? chatVisitTime(active) : undefined} close={()=>setSelected(null)}/> :
       <Dialog corner title="Cuộc trò chuyện" onClose={close}>
         <Button variant="outline" label={onlyUnread ? "Hiện tất cả hội thoại" : "Chỉ hiện hội thoại chưa đọc"} onPress={()=>setOnlyUnread(!onlyUnread)}/>
         {onlyUnread && !hasUnread && <T color={C.muted}>Bạn đã đọc hết tin nhắn.</T>}
-        {[...threads].filter(([id])=>!onlyUnread || unread.includes(id)).map(([id,v])=><Tap key={id} label={[recipientName(v,role,getDoctor),role==="patient" && v.patientName,unread.includes(id) && "có tin chưa đọc"].filter(Boolean).join(", ")} onPress={()=>setSelected(id)} style={[panel,{padding:12,gap:4}]}>
-          {unread.includes(id) && <UnreadDot/>}
-          <T bold={700}>{recipientName(v,role,getDoctor)}</T>
-          {role==="patient" && !!v.patientName && <T size={13} color={C.muted}>{v.patientName}</T>}
-        </Tap>)}
+        {[...threads].filter(([id])=>!onlyUnread || unread.includes(id))
+          .sort(([a],[b])=>Number(unread.includes(b))-Number(unread.includes(a)))
+          .map(([id,v])=>{
+            const name = recipientName(v,role,getDoctor);
+            const detail = role === "doctor" ? chatVisitTime(v) : v.patientName;
+            const isUnread = unread.includes(id);
+            return <Tap key={id} label={[name,detail,isUnread && "có tin chưa đọc"].filter(Boolean).join(", ")}
+              onPress={()=>setSelected(id)} style={[panel,{padding:12,gap:4}]}>
+              <T bold={700}>{name}</T>
+              {!!detail && <T size={13} color={C.muted}>{detail}</T>}
+              {isUnread && <T size={12} bold={700} color={C.blue}>Chưa đọc</T>}
+            </Tap>;
+          })}
       </Dialog>)}
   </>;
 }
@@ -101,8 +112,8 @@ function ChatPhoto({path}:{path:string}) {
     <View><Button label={loading?"Đang tải ảnh…":"Xem ảnh"} disabled={loading} onPress={load}/><Problem message={error}/></View>;
 }
 
-export function AppointmentChat({id, role, recipient, close}: {
-  id:string; role:Role; recipient:string; close:()=>void;
+export function AppointmentChat({id, role, recipient, detail, close}: {
+  id:string; role:Role; recipient:string; detail?:string; close:()=>void;
 }) {
   const api = useApi(), path = "appointments/"+id+"/messages";
   const {width,height} = useWindowDimensions(), compact = width < 600;
@@ -224,7 +235,9 @@ export function AppointmentChat({id, role, recipient, close}: {
     <View style={[row,{paddingHorizontal:8,paddingVertical:7,gap:8,borderBottomWidth:1,borderColor:C.border}]}>
       <Tap label="Quay lại" onPress={close} style={{alignItems:"center"}}><ChevronLeft size={25} color={C.blue}/></Tap>
       <Person name={recipient} size={38}/>
-      <T heading bold={700} style={{flex:1}}>{recipient}</T>
+      <View style={{flex:1}}><T heading bold={700}>{recipient}</T>
+        {!!detail && <T size={13} color={C.muted}>{detail}</T>}
+      </View>
     </View>
     <Problem message={loadError}/>
     <ScrollView ref={scroll} style={{flex:1,backgroundColor:"#F8FAFD"}}

@@ -58,7 +58,7 @@ function clinic(db,{times,dateKey,validDate}){
    LEFT JOIN appointment_notes n ON n.appointment=v.id
    LEFT JOIN visit_reviews r ON r.appointment=v.id`;
  const listDoctor=db.prepare(visitQuery + ",d.note AS doctorNote" + visitTables + " LEFT JOIN doctor_visit_notes d ON d.appointment=v.id WHERE v.doctor=? ORDER BY v.date,v.time,v.id");
- const listPatient=db.prepare(visitQuery + ",v.member" + visitTables + " WHERE v.owner=? ORDER BY v.date,v.time,v.id");
+ const listPatient=db.prepare(visitQuery + ",v.member,a.request" + visitTables + " JOIN appointments a ON a.id=v.id WHERE v.owner=? ORDER BY v.date,v.time,v.id");
  async function review(req,id,owner,reply) {
    const visit = db.prepare("SELECT status FROM clinic_visits WHERE id=? AND owner=?").get(id,owner);
    if (!visit) return reply(404,{error:"Không tìm thấy lịch khám."});

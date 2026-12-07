@@ -133,7 +133,7 @@ test("only the assigned doctor can confirm a pending appointment", async (t) => 
       .run("finished-test",owner,body.doctor,dateKey(-1),"09:00","self","past-visit");
     fixture.close();
     const resultPath = "doctor/appointments/finished-test/result";
-    const result = {summary:"Đã hoàn tất buổi khám."};
+    const result = {summary:"Đã hoàn tất buổi khám.", prescription:"Nội dung đơn giả để kiểm thử."};
     const reviewPath="appointments/finished-test/review";
     const feedback={stars:4,comment:"Bác sĩ giải thích rõ."};
     assert.equal((await call(reviewPath,"PUT",patient,feedback)).status,409);
@@ -145,6 +145,10 @@ test("only the assigned doctor can confirm a pending appointment", async (t) => 
     assert.equal(notice.kind,"completed");
     assert.equal(notice.patientName,"Test Patient");
     const stranger = (await (await call("auth/login","POST","",{email:"other@example.test",password:"other-test123"})).json()).token;
+    await t.test("the saved visit retains its result and prescription after a conflicting retry", async () => {
+      assert.equal((await call(resultPath, "PUT", doctor, {...result, summary:"Bản khác"})).status, 409);
+      assert.deepEqual(await (await call("appointments/finished-test/result","GET",patient)).json(), result);
+    });
     await t.test("only the patient can rate a completed visit, once", async () => {
       assert.equal((await call(reviewPath,"PUT",stranger,feedback)).status,404);
       assert.equal((await call(reviewPath,"PUT",doctor,feedback)).status,403);

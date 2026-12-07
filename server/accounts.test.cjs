@@ -3,6 +3,32 @@ const test = require("node:test"),
   http = require("node:http");
 const { createApi, dateKey } = require("./api.cjs");
 
+test("Phone registration and login share a canonical number", async t => {
+  const store = createApi(":memory:");
+  const server = http.createServer(store.handler);
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    store.close();
+  });
+  const call = (action, identifier, password = "phone-test-password") =>
+    fetch("http://127.0.0.1:" + server.address().port + "/api/auth/" + action, {
+      method: "POST", headers: {"content-type":"application/json"},
+      body: JSON.stringify({identifier, password, name:"Người thử"})
+    });
+  assert.equal((await call("register", "0912x345678")).status, 400);
+  const registered = await call("register", "0912 345 678");
+  assert.equal(registered.status, 201);
+  const user = await registered.json();
+  assert.equal(user.phone, "+84912345678");
+  assert.equal(user.email, "");
+  assert.equal((await call("register", "+84 912-345-678")).status, 409);
+  assert.equal((await call("login", "0912345678", "wrong-password")).status, 401);
+  const login = await call("login", "+84912345678");
+  assert.equal(login.status, 200);
+  assert.equal((await login.json()).id, user.id);
+});
+
 test("Account sign-in isolates appointments and revokes only the signed-out session", async (t) => {
   const store = createApi(":memory:"),
     server = http.createServer(store.handler);

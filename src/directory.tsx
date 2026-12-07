@@ -7,7 +7,6 @@ export type Profile = Pick<Doctor,"id"|"name"|"title"|"years"|"bio"|"version">;
 type RatingTotal = {id:string;count:number;total:number};
 type Directory = {
   doctors:Doctor[];
-  listedDoctors:Doctor[];
   getDoctor:(id:string)=>Doctor;
   refresh:()=>Promise<void>;
   update:(profile:Profile)=>void;
@@ -50,13 +49,7 @@ export function DirectoryProvider({children}:{children:ReactNode}) {
       return {...profile,reviews,rating:Math.round((d.rating*d.reviews+rating.total)*10/reviews)/10};
     });
     const byId = new Map(doctors.map(d=>[d.id,d]));
-    const specialties = new Set<string>();
-    const listedDoctors = doctors.filter(d=>{
-      if (specialties.has(d.specialty)) return false;
-      specialties.add(d.specialty);
-      return true;
-    });
-    return {doctors,listedDoctors,getDoctor:(id:string)=>byId.get(id)!,refresh,update};
+    return {doctors,getDoctor:(id:string)=>byId.get(id)!,refresh,update};
   },[profiles,ratings,refresh,update]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

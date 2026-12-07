@@ -6,6 +6,9 @@ function storage() {
     req.onupgradeneeded = () => req.result.createObjectStore("kv");
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
+  }).catch(error => {
+    opening = undefined;
+    throw error;
   }));
 }
 export async function readKV(id: string): Promise<string | null> {

@@ -60,7 +60,7 @@ export type VaultAction = "all" | "rx" | "camera";
 const providerLabel = (d: Doctor) => d.title + ". " + d.name + " · " + d.clinic;
 
 function ProviderFields({record,onChange}:{record:HealthRecord;onChange:(clinic:string,specialty:string,doctorId?:string)=>void}) {
-  const {doctors,listedDoctors} = useDirectory();
+  const {doctors} = useDirectory();
   const [open,setOpen] = useState<"specialty" | "doctor" | null>(null);
   const doctor = doctors.find(d => d.id === record.doctorId || record.clinic.startsWith(d.title + ". " + d.name + " · "));
   const specialty = doctor?.specialty ?? record.specialty ?? "";
@@ -94,7 +94,7 @@ function ProviderFields({record,onChange}:{record:HealthRecord;onChange:(clinic:
       specialties.map(({name})=><Chip key={name} label={name} selected={name===specialty}
         onPress={()=>name===specialty ? setOpen(null) : choose(name)}/>))}
     {selector("doctor","Bác sĩ",doctor ? doctor.title+". "+doctor.name : specialty ? "Chọn bác sĩ" : "Chọn chuyên khoa trước",<>
-      {listedDoctors.filter(d=>d.specialty===specialty).map(d=><Chip key={d.id} label={d.title+". "+d.name}
+      {doctors.filter(d=>d.specialty===specialty).map(d=><Chip key={d.id} label={d.title+". "+d.name}
         selected={doctor?.id===d.id} onPress={()=>choose(specialty,d)}/>)}
       {doctor && <Button variant="outline" label="Bỏ chọn bác sĩ" onPress={()=>choose(specialty)}/>}
     </>,!specialty)}
@@ -111,6 +111,7 @@ export function Vault({
   const {getDoctor} = useDirectory();
   const api=useApi();
   const [receiveError,setReceiveError]=useState("");
+  const [storageAttempt, setStorageAttempt] = useState(0);
   const { session: account } = useAccount();
   const recordsKey = scoped(account, "records");
   const [session, setSession] = useState<Awaited<
@@ -137,6 +138,8 @@ export function Vault({
   function lock() {
     setReceiveError("");
     gen.current++;
+    lastAttempt.current = null;
+    openedFocus.current = null;
     setSession(null);
     setDraft(null);
     setSelected(null);
@@ -172,7 +175,7 @@ export function Vault({
       if (Platform.OS === "web")
         document.removeEventListener("visibilitychange", hidden);
     };
-  }, []);
+  }, [storageAttempt]);
   function newRecord(type: RecordKind) {
     setFormError("");
     setSelected(null);
@@ -272,6 +275,7 @@ export function Vault({
       if (epoch === gen.current) setBusy(false);
     }
   }
+  const [retry, setRetry] = useState(0);
   const lastAttempt = useRef<{session: typeof session; visits: Appointment[]} | null>(null);
   const openedFocus = useRef<string | null>(null);
   useEffect(() => {
@@ -319,14 +323,14 @@ export function Vault({
           if (epoch !== gen.current) return;
           setRecords(next);
         }
-        if (failed) setReceiveError("Chưa tải được một số kết quả khám. Sổ sẽ tự đồng bộ lại khi có kết nối.");
+        if (failed) setReceiveError("Chưa tải được một số kết quả khám. Kết nối mạng rồi nhấn Tải lại kết quả.");
       } catch (e) {
         if (epoch === gen.current) setReceiveError((e as Error).message);
       } finally {
         if (epoch === gen.current) { operation.current = false; setBusy(false); }
       }
     })();
-  }, [api, busy, completed, draft, records, selected, session]);
+  }, [api, busy, completed, draft, records, selected, session, retry]);
   useEffect(() => {
     if (!focusId || !session || busy || openedFocus.current === focusId) return;
     const record = records.find(r => r.id === "visit-" + focusId);
@@ -346,6 +350,10 @@ export function Vault({
       await session.save(list);
       if (epoch !== gen.current) return;
       setRecords(list);
+      if (draft) {
+        if (kind !== "Tất cả") setKind(draft.kind);
+        if (member !== "all") setMember(draft.member);
+      }
       setDraft(null);
       setSelected(null);
       setDeleting(false);
@@ -377,8 +385,6 @@ export function Vault({
       setFormError("Nhập nội dung đơn thuốc hoặc đính kèm ảnh đơn.");
       return;
     }
-    setKind("Tất cả");
-    setMember("all");
     persist([
       { ...draft, title: draft.title.trim() },
       ...records.filter((r) => r.id !== draft.id),
@@ -438,6 +444,10 @@ export function Vault({
           </>
         )}
         <Problem message={error} />
+        {exists === null && !!error && <Button label="Thử đọc lại bộ nhớ" variant="outline" onPress={() => {
+          setError("");
+          setStorageAttempt(n => n + 1);
+        }}/>}
         <Button
           label={
             busy
@@ -472,7 +482,7 @@ export function Vault({
           label="Thêm hồ sơ"
           disabled={busy}
           icon={Plus}
-          onPress={() => newRecord("Bệnh án")}
+          onPress={() => newRecord(kinds.find(k => k === kind) ?? "Bệnh án")}
         />
         <Button
           label="Khóa sổ"
@@ -482,6 +492,10 @@ export function Vault({
         />
       </View>
       <Problem message={receiveError}/>
+      {!!receiveError && <Button label="Tải lại kết quả" disabled={busy} variant="outline" onPress={() => {
+        lastAttempt.current = null;
+        setRetry(n => n + 1);
+      }}/> }
       <View style={[panel, { padding: 16, gap: 12 }]}>
         <View style={[row, { gap: 7, flexWrap: "wrap" }]}>
           {["Tất cả", ...kinds].map((k) => (

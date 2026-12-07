@@ -291,8 +291,10 @@ export function Chip({
   label,
   selected,
   onPress,
+  disabled,
 }: {
   label: string;
+  disabled?: boolean;
   selected: boolean;
   onPress: () => void;
 }) {
@@ -300,6 +302,7 @@ export function Chip({
     <Tap
       onPress={onPress}
       selected={selected}
+      disabled={disabled}
       style={{
         justifyContent: "center",
         paddingVertical: 8,

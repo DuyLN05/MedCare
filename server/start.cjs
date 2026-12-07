@@ -52,8 +52,8 @@ http
       fs.createReadStream(source).on("error",()=>res.destroy()).pipe(res);
     }),
   )
-  .listen(Number(process.env.PORT || 3001), "0.0.0.0", () =>
+  .listen(Number(process.env.PORT || 3001), process.env.MEDCARE_BIND_HOST || "0.0.0.0", function () {
     console.log(
-      "MedCare API / web: http://localhost:" + (process.env.PORT || 3001),
-    ),
-  );
+      "MedCare API / web: http://localhost:" + this.address().port,
+    );
+  });

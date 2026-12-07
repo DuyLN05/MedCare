@@ -127,7 +127,7 @@ type AppointmentNotice = {
 } & ({kind: "completed"} | {kind: "rescheduled"; previousDate: string; previousTime: string});
 
 function Shell() {
-  const {doctors,listedDoctors,getDoctor} = useDirectory();
+  const {doctors,getDoctor} = useDirectory();
   const { session, signOut } = useAccount();
   const { large } = useReading();
   const api = useApi();
@@ -362,14 +362,16 @@ function Shell() {
       </Tap>
     );
   }
+  const [doctorLimit, setDoctorLimit] = useState(12);
+  useEffect(() => setDoctorLimit(12), [page, specialty, rating, query]);
   const activeFilters = Number(specialty !== "Tất cả") + Number(rating > 0);
   const visibleDocs = useMemo(() => {
     if (page === "favorites") return doctors.filter(d=>favorites.includes(d.id));
     if (page !== "doctors") return [];
     const term = folded(query);
-    return listedDoctors.filter(d=>(specialty === "Tất cả" || d.specialty === specialty) &&
+    return doctors.filter(d=>(specialty === "Tất cả" || d.specialty === specialty) &&
       d.rating >= rating && (!term || folded([d.name,d.specialty,d.clinic].join(" ")).includes(term)));
-  },[page,doctors,listedDoctors,favorites,specialty,rating,query]);
+  },[page,doctors,favorites,specialty,rating,query]);
   const completedVisits = useMemo(() => appointments.filter(a => a.status === "completed"), [appointments]);
   const visibleAppointments = appointments.filter((a) =>
     listTab === "Sắp tới"
@@ -659,7 +661,7 @@ function Shell() {
                   <View
                     style={{ flexDirection: "row", gap: 12, flexWrap: "wrap" }}
                   >
-                    {visibleDocs.map((d) => (
+                    {visibleDocs.slice(0, doctorLimit).map((d) => (
                       <View
                         key={d.id}
                         style={{
@@ -679,6 +681,7 @@ function Shell() {
                       </View>
                     ))}
                   </View>
+                  {visibleDocs.length > doctorLimit && <Button variant="outline" label="Xem thêm bác sĩ" onPress={() => setDoctorLimit(n => n + 12)}/>}
                   {!visibleDocs.length && (
                     <Empty
                       icon={Stethoscope}
@@ -737,7 +740,7 @@ function Shell() {
                           <T size={12} color={C.muted}>
                             {d.specialty} ·{" "}
                             {members.find((m) => m.id === a.member)?.name ||
-                              "Người thân"}
+                              a.patientName || "Người thân"}
                           </T>
                           <T size={13} color={C.blue} bold={500}>
                             {a.time} · {dayText(a.date, true)}
@@ -933,7 +936,7 @@ function Shell() {
               <T color={C.muted} size={12}>
                 {session.kind === "device"
                   ? "Hồ sơ trên thiết bị"
-                  : session.email}
+                  : session.phone || session.email}
               </T>
             </View>
           </View>

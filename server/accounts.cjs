@@ -6,6 +6,7 @@ const {
   timingSafeEqual,
 } = require("node:crypto");
 const { promisify } = require("node:util");
+const { normalizeLoginId } = require("../shared/login-id");
 const derive = promisify(scrypt);
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 const lifetime = 30 * 86400000;
@@ -32,7 +33,8 @@ function accounts(db) {
     return {
       id: user.id,
       name: user.name,
-      email: user.email,
+      email: user.email.includes("@") ? user.email : "",
+      phone: user.email.includes("@") ? "" : user.email,
       token,
       expiresAt,
       kind: "account",
@@ -75,23 +77,22 @@ function accounts(db) {
     } catch {
       return reply(400, { error: "Dữ liệu không hợp lệ." });
     }
-    const email =
-      typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    // The existing unique email column stores the canonical login identifier.
+    const identifier = normalizeLoginId(body?.identifier ?? body?.email);
     const password = body?.password;
     if (
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-      email.length > 254 ||
+      !identifier ||
       typeof password !== "string" ||
       password.length > 128
     )
-      return reply(400, { error: "Kiểm tra lại email và mật khẩu." });
+      return reply(400, { error: "Kiểm tra lại email hoặc số điện thoại và mật khẩu." });
     if (path === "/api/auth/register") {
       const name = typeof body.name === "string" ? body.name.trim() : "";
       if (name.length < 2 || name.length > 80 || password.length < 8)
         return reply(400, {
           error: "Nhập họ tên và mật khẩu từ 8 đến 128 ký tự.",
         });
-      const user = { id: randomUUID(), name, email },
+      const user = { id: randomUUID(), name, email: identifier },
         salt = randomBytes(16).toString("hex");
       const verifier = (await derive(password, salt, 64)).toString("hex");
       db.exec("BEGIN IMMEDIATE");
@@ -100,11 +101,11 @@ function accounts(db) {
           .prepare(
             "INSERT INTO accounts VALUES(?,?,?,?,?) ON CONFLICT(email) DO NOTHING",
           )
-          .run(user.id, email, name, salt, verifier);
+          .run(user.id, identifier, name, salt, verifier);
         if (!inserted.changes) {
           db.exec("ROLLBACK");
           return reply(409, {
-            error: "Email này đã được đăng ký. Hãy chọn Đăng nhập.",
+            error: (identifier.includes("@") ? "Email" : "Số điện thoại") + " này đã được đăng ký. Hãy chọn Đăng nhập.",
           });
         }
         const session = issue(user);
@@ -115,11 +116,11 @@ function accounts(db) {
         throw e;
       }
     }
-    const user = db.prepare("SELECT * FROM accounts WHERE email=?").get(email);
+    const user = db.prepare("SELECT * FROM accounts WHERE email=?").get(identifier);
     const actual = await derive(password, user?.salt || "none-registered", 64);
     if (!user || !timingSafeEqual(Buffer.from(user.verifier, "hex"), actual))
       return reply(401, {
-        error: "Email hoặc mật khẩu chưa đúng. Vui lòng thử lại.",
+        error: "Thông tin đăng nhập chưa đúng. Vui lòng thử lại.",
       });
     return reply(200, issue(user));
   }
