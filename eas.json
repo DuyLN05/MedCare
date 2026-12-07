@@ -1,5 +1,7 @@
 {
-  "cli": { "appVersionSource": "local" },
+  "cli": {
+    "appVersionSource": "local"
+  },
   "build": {
     "preview": {
       "distribution": "internal",
@@ -8,7 +10,19 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://medcare-api-production-35bb4122.up.railway.app"
       },
-      "android": { "buildType": "apk" }
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "demo": {
+      "distribution": "internal",
+      "environment": "preview",
+      "env": {
+        "MEDCARE_APK_VARIANT": "demo"
+      },
+      "android": {
+        "buildType": "apk"
+      }
     }
   }
 }

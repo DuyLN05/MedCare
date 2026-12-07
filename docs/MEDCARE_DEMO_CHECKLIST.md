@@ -7,29 +7,29 @@ Dùng Node từ 22.13 trở lên. Với checkout mới, chạy `npm ci`. Trong P
 ```powershell
 $env:MEDCARE_DATA_DIR = Join-Path $env:TEMP ("medcare-demo-" + [guid]::NewGuid())
 $env:PORT = '3001'
-npm run accounts:demo
+npm run workflow:demo
 npm run build:web
 npm run api
 ```
 
-Mở [MedCare cục bộ](http://localhost:3001). Dùng hai **hồ sơ trình duyệt riêng** hoặc hai thiết bị để duy trì hai phiên đăng nhập khác nhau. Các tab cùng hồ sơ có cơ chế đồng bộ tài khoản. Để phát triển qua Metro có thể dùng `npm run dev`. Dùng bản export cho bài web ngoại tuyến.
+Mở [MedCare cục bộ](http://localhost:3001). Dùng ba hồ sơ trình duyệt riêng hoặc đăng xuất mỗi khi chuyển vai trò. Các tab cùng hồ sơ có cơ chế đồng bộ tài khoản. Để phát triển qua Metro có thể dùng `npm run dev`. Dùng bản export cho bài web ngoại tuyến.
 
 | Vai trò | Email | Mật khẩu demo |
 |---|---|---|
 | Bệnh nhân | benhnhan@example.test | benhnhan123 |
-| Bác sĩ Nguyễn Minh Châu | minhchau@example.test | minhchau123 |
+| Trợ lý bác sĩ A | troly@example.test | troly1234 |
+| Bác sĩ Nguyễn Minh Châu | hoanggia@example.test | Mật khẩu do người quản trị cấp |
 | Bác sĩ Trần Đức Anh | ducanh@example.test | ducanh123 |
 
 **Dữ liệu mẫu.** Dùng thử với dữ liệu mẫu mở hồ sơ thiết bị, có sẵn thành viên và hồ sơ minh họa. Để thử cách ly, chọn Tạo tài khoản với tên và email giả khác. Ghi lại tên người thân, bác sĩ, ngày/giờ UTC+7, trạng thái, tiêu đề hồ sơ và một chuỗi ghi chú dễ nhận biết. Chỉ dùng ảnh thử.
 
-## Bệnh nhân và bác sĩ
+## Bệnh nhân, trợ lý và bác sĩ
 
 - [ ] Bệnh nhân mở Cá nhân → Hồ sơ gia đình → Thêm thành viên. Tạo “Người thân thử”. Tìm bác sĩ không dấu, lọc Tim mạch, thử hai ngưỡng đánh giá rồi xóa lọc. Chọn Nguyễn Minh Châu để tài khoản bác sĩ ở trên nhận được yêu cầu.
-- [ ] Chọn người thân, ngày và giờ còn trống. Đổi ngày sau khi chọn giờ rồi kiểm nút gửi. Chọn lại giờ, thêm ghi chú mẫu, gửi. Đối chiếu tên người khám, bác sĩ, giờ và nhãn Chờ bác sĩ xác nhận.
-- [ ] Bác sĩ mở Lịch khám → Làm mới, mở đúng người. Thử ghi chú riêng, nhắn tin và trả lời từ bên bệnh nhân. Đổi yêu cầu sang giờ mở khác. Bệnh nhân mở lại danh sách, đối chiếu thông báo và giờ mới; kiểm giờ cũ đã mở.
-- [ ] Bác sĩ xác nhận. Bệnh nhân làm mới, thấy Đã xác nhận. Với lịch tương lai dành riêng cho ca hủy, chọn Hủy lịch hẹn rồi xác nhận; kiểm lại khung giờ. Dùng lịch chờ khác để thử từ chối.
-- [ ] Bác sĩ mở Khung giờ, chọn ngày mai, đóng một giờ chưa có người đặt. Bệnh nhân mở lại ngày đó; giờ vừa đóng phải không đặt được. Mở lại giờ từ tài khoản bác sĩ.
-- [ ] Với lịch **đã xác nhận và đến ngày khám**, nhập kết quả thử, đơn mẫu và lưu. Bệnh nhân đọc thông báo, vào Lịch hẹn → Đã khám → Xem kết quả trong sổ y bạ; mở khóa và đối chiếu đúng người, ngày, nội dung. Có thể đánh giá một lần. Nếu đã hết giờ có thể đặt trong ngày, dùng bài hồi quy bên dưới, bài này tự tạo lịch hợp lệ ngày hôm qua trong DB riêng.
+- [ ] Chọn người thân, ngày và giờ còn trống. Đổi ngày sau khi chọn giờ rồi kiểm nút gửi. Chọn lại giờ, thêm ghi chú mẫu, gửi. Đối chiếu tên người khám, bác sĩ, giờ và nhãn Chờ xác nhận.
+- [ ] Trợ lý duyệt yêu cầu của bác sĩ A và gửi đề nghị đổi giờ. Bệnh nhân so sánh giờ cũ với giờ đề xuất rồi đồng ý. Kiểm tra giờ cũ đã mở và lịch đã chuyển sang giờ mới.
+- [ ] Bác sĩ báo bằng lời cho trợ lý. Trợ lý chọn đúng bác sĩ, xem tác động và ghi nhận khoảng bận. Kiểm tra giờ bị khóa ngay. Trợ lý mở mục Cần xử lý và đề nghị giờ thay thế. Bệnh nhân xem giờ cũ, giờ mới và chọn Đồng ý hoặc Chọn giờ khác.
+- [ ] Bác sĩ mở một lịch đã xác nhận trong ngày và chọn Bắt đầu khám, nhập kết quả và đơn mẫu rồi xác nhận hoàn tất. Bệnh nhân đọc thông báo, mở sổ y bạ và kiểm tra kết quả, đơn thuốc, đánh giá. Xem [kịch bản và tài khoản](MEDCARE_ROLE_WORKFLOW.md).
 - [ ] Bệnh nhân lọc đơn thuốc của người thân → Thêm hồ sơ. Kiểm loại và thành viên được điền sẵn, nhập tên và nội dung đơn, lưu. Lọc bản thân rồi người thân để kiểm tra phạm vi. Mở lại, sửa và thử xóa một bản ghi thử, kiểm cả lựa chọn Giữ lại.
 - [ ] Đăng xuất. Dùng Back hoặc mở lại đường dẫn #records. Đăng nhập sang một tài khoản bệnh nhân mới rồi kiểm PIN khởi tạo, thành viên, lịch và danh sách yêu thích riêng.
 
@@ -52,7 +52,7 @@ Mở [MedCare cục bộ](http://localhost:3001). Dùng hai **hồ sơ trình du
 npm test
 npm run typecheck
 npm run build:web
-node --test scripts/audit-web.test.cjs
+node --test scripts/audit-web.test.cjs scripts/workflow-web.test.cjs
 ```
 
 Bài cuối cần Playwright và Chromium có sẵn trên máy kiểm thử. Nếu Playwright nằm ngoài dự án, đặt MEDCARE_PLAYWRIGHT bằng đường dẫn tới module playwright và MEDCARE_BROWSER bằng đường dẫn tệp thực thi Chromium/Edge. Bài tự mở server ở cổng loopback trống, tạo SQLite tạm và đóng server/trình duyệt khi xong. Node sẽ báo lỗi assertion nếu kết quả khác kỳ vọng. Để kiểm đóng gói native, dùng `npx expo export --platform android --platform ios --output-dir .checks/audit-native-export`.

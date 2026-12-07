@@ -463,11 +463,15 @@ export function Dialog({
   onClose,
   children,
   corner = false,
+  footer,
+  maxWidth,
 }: {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
   corner?: boolean;
+  footer?: React.ReactNode;
+  maxWidth?: number;
 }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -498,10 +502,11 @@ export function Dialog({
             panel,
             {
               width: "100%",
-              maxWidth: corner ? 390 : 530,
+              maxWidth: maxWidth ?? (corner ? 390 : 530),
               maxHeight: height * (width < 600 ? 0.92 : 0.88),
               padding: width < 600 ? 19 : 24,
               gap: 16,
+              ...(footer && width < 600 ? {paddingBottom:Math.max(insets.bottom,14)} : {}),
               borderBottomLeftRadius: width < 600 && !corner ? 0 : 16,
               borderBottomRightRadius: width < 600 && !corner ? 0 : 16,
             },
@@ -530,6 +535,7 @@ export function Dialog({
           >
             {children}
           </ScrollView>
+          {footer}
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -549,10 +555,10 @@ export function Avatar({
   doctor: Doctor;
   size?: number;
 }) {
-  return doctor.photo ? (
+  return doctor.imageUrl || doctor.photo ? (
     <Image
       accessibilityLabel={"Ảnh " + doctor.name}
-      source={photos[doctor.photo]}
+      source={doctor.imageUrl ? {uri:doctor.imageUrl} : photos[doctor.photo]}
       style={{
         width: size,
         height: size,
@@ -622,9 +628,9 @@ export function DoctorCard({
     <View style={[panel, { padding: 16, gap: 13, flex: 1 }]}>
       <View style={[row, { gap: 12, alignItems: "center" }]}>
         <View>
-          {d.photo ? (
+          {d.imageUrl || d.photo ? (
             <Image
-              source={photos[d.photo]}
+              source={d.imageUrl ? {uri:d.imageUrl} : photos[d.photo]}
               style={{ width: 72, height: 79, borderRadius: 11 }}
             />
           ) : (

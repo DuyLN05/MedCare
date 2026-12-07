@@ -1,6 +1,24 @@
 # MedCare — Doctor Booking & Health Record
 
+[Đăng ký ca, duyệt nghỉ, đổi ca và cấu hình định mức nhân lực](docs/MEDCARE_STAFFING.md)
+
 Đồ án **Đề tài 08 · Đặt lịch khám bệnh và sổ y bạ điện tử**, học phần *Phát triển Ứng dụng Di động — React Native & Expo Ecosystem*. Ứng dụng dùng Expo SDK 58, React Native và TypeScript, quản lý phiên đăng nhập bằng Zustand và có giao diện tiếng Việt cho Android, iOS và web.
+
+## Điều phối lịch trong bản phát triển
+
+Khi bác sĩ báo bận bằng lời, trợ lý được phân công ghi nhận khoảng bận và gửi đề nghị đổi giờ cho bệnh nhân. Trợ lý xác nhận lịch. Trong ngày hẹn, bác sĩ mở lịch đã xác nhận để bắt đầu khám, ghi kết quả và xác nhận đơn thuốc. Bệnh nhân phản hồi trước khi lịch được chuyển giờ. Xem [hướng dẫn ba vai trò, migration và tài khoản demo](docs/MEDCARE_ROLE_WORKFLOW.md).
+
+## Quản trị bác sĩ
+
+Để cập nhật hồ sơ bác sĩ cho APK, mở đường dẫn `/admin` trên máy chủ API của ứng dụng. Đăng nhập bằng email và mật khẩu quản trị, chọn bác sĩ và lưu thay đổi. Trang quản trị cho phép thêm, xem, sửa, xóa hồ sơ và tải ảnh JPEG, PNG hoặc WebP từ máy tính hoặc điện thoại. Ảnh được thu nhỏ trước khi lưu. Bác sĩ có lịch khám hoặc tài khoản liên kết được giữ lại để bảo toàn lịch sử. Ứng dụng đọc lại hồ sơ khi mở và khi quay về từ nền có kết nối mạng. Máy chủ cấu hình email trong `MEDCARE_PROFILE_ADMIN_EMAIL` và giá trị kiểm tra mật khẩu trong `MEDCARE_PROFILE_ADMIN_VERIFIER` (salt 16 byte dạng hex, dấu hai chấm và kết quả scrypt 64 byte dạng hex, dùng chuỗi hex của salt làm đầu vào). Phiên quản trị chỉ dùng cho danh mục hồ sơ.
+
+## Demo quản trị cục bộ
+
+Chạy `npm run admin:demo` rồi mở [MedCare Admin trên máy này](http://127.0.0.1:3187). Đăng nhập bằng `admin@medcare.test` và mật khẩu cục bộ trong `.medcare/admin-demo/password.txt`. Nếu chưa cấu hình tệp này, máy chủ sẽ in mật khẩu ngẫu nhiên trong terminal khi khởi động. Nhấn Ctrl+C trong terminal để dừng.
+
+Admin có thể thêm, xem, sửa và xóa tài khoản bệnh nhân, tài khoản bác sĩ, hồ sơ bác sĩ và chuyên khoa. Khi tạo tài khoản bác sĩ, chọn một hồ sơ chưa gắn với tài khoản nào. Muốn xóa chuyên khoa, hãy chuyển hoặc xóa các hồ sơ thuộc chuyên khoa đó trước.
+
+Dữ liệu demo lưu tại `.medcare/admin-demo/demo.sqlite`, độc lập với tài khoản trên ứng dụng và bản web công khai. Lần chạy đầu nhập danh mục bác sĩ mẫu của dự án. Máy chủ chỉ lắng nghe trên máy hiện tại và chỉ phục vụ các mục quản trị trên.
 
 ## Tải APK cho Android
 
@@ -21,7 +39,8 @@ Khi khởi động qua Metro, máy chủ phát triển tự tạo các tài kho�
 | Vai trò | Email | Mật khẩu thử |
 | --- | --- | --- |
 | Bệnh nhân | `benhnhan@example.test` | `benhnhan123` |
-| Bác sĩ | `minhchau@example.test` | `minhchau123` |
+| Trợ lý của bác sĩ A | `troly@example.test` | `troly1234` |
+| Bác sĩ | `hoanggia@example.test` | `Mật khẩu do người quản trị cấp` |
 
 Cài Node.js từ 22.13 trở lên. Mở terminal trong thư mục chứa `package.json`.
 
@@ -57,7 +76,7 @@ Chạm **Cỡ chữ** (biểu tượng **Aa** trên điện thoại), chọn **C
 | Chức năng | Thao tác |
 | --- | --- |
 | Tìm bác sĩ | Mở **Tìm bác sĩ**, nhập tên có dấu hoặc không dấu, chọn chuyên khoa và mức đánh giá. Chạm trái tim để lưu bác sĩ. |
-| Đặt lịch còn trống | Bệnh nhân chọn người khám, ngày, giờ và bấm **Gửi yêu cầu đặt lịch**. Khung giờ được giữ trong lúc chờ. Bác sĩ phụ trách mở yêu cầu trong **Lịch khám** và bấm **Xác nhận lịch khám**. Bệnh nhân xem trạng thái hoặc hủy trong **Lịch hẹn**. |
+| Đặt lịch còn trống | Bệnh nhân chọn người khám, ngày, giờ và bấm **Gửi yêu cầu đặt lịch**. Khung giờ được giữ trong lúc chờ. Trợ lý phụ trách mở **Chờ xác nhận** và bấm **Xác nhận lịch**. Bệnh nhân xem trạng thái hoặc hủy trong **Lịch hẹn**. |
 | Quản lý đơn thuốc gia đình | Thêm thành viên trong **Hồ sơ gia đình**. Vào **Sổ y bạ điện tử → Thêm hồ sơ → Đơn thuốc**, chọn người sở hữu rồi nhập tên thuốc và cách dùng theo đơn. Có thể sửa, xóa, đính kèm ảnh và lọc theo người hoặc loại hồ sơ. |
 | Bệnh án ngoại tuyến | Mở khóa sổ, tạo **Bệnh án** hoặc **Xét nghiệm**. Trên điện thoại, bấm **Chụp ảnh**, cấp quyền camera, chụp và lưu. Ngắt mạng rồi mở lại hồ sơ để xem nội dung và ảnh. |
 
@@ -102,7 +121,7 @@ npm run build:web
 
 Các kiểm thử API dùng SQLite riêng cho kiểm thử, bao gồm đăng ký và đăng nhập bằng email hoặc số điện thoại, ngăn đăng ký trùng số, tranh khung giờ, gửi lại yêu cầu và phân quyền giữa bệnh nhân với bác sĩ.
 
-Sau khi build web, chạy `node --test scripts/audit-web.test.cjs` trên máy có Playwright và Chromium để thử hai vai trò qua giao diện. Cách cấu hình trình duyệt, tạo dữ liệu giả và kiểm tra camera, sinh trắc, sổ ngoại tuyến trên điện thoại nằm trong [checklist demo](docs/MEDCARE_DEMO_CHECKLIST.md). Xem [ma trận kiểm thử](docs/MEDCARE_TEST_MATRIX.md) và [báo cáo đối chiếu đề tài](docs/MEDCARE_AUDIT.md) để tra phạm vi đã xác minh trong đợt rà soát.
+Sau khi build web, chạy `node --test scripts/audit-web.test.cjs` trên máy có Playwright và Chromium để thử các vai trò qua giao diện. Cách cấu hình trình duyệt, tạo dữ liệu giả và kiểm tra camera, sinh trắc, sổ ngoại tuyến trên điện thoại nằm trong [checklist demo](docs/MEDCARE_DEMO_CHECKLIST.md). Xem [ma trận kiểm thử](docs/MEDCARE_TEST_MATRIX.md) và [báo cáo đối chiếu đề tài](docs/MEDCARE_AUDIT.md) để tra phạm vi đã xác minh trong đợt rà soát.
 
 | Tệp hoặc thư mục | Nội dung |
 | --- | --- |

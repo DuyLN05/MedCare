@@ -4,6 +4,7 @@ import {
   AppState,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   ScrollView,
   StatusBar,
@@ -22,6 +23,7 @@ import {
 import { readKV, writeKV } from "./local";
 import {
   AccountContext,
+  apiOrigin,
   authKey,
   deviceSession,
   request,
@@ -110,11 +112,17 @@ function SignIn({
       const loginId = identifier.includes("@") ? { email: identifier } : { identifier };
       const session = demo
         ? await deviceSession()
-        : await request<Session>(
+        : await request<Session | { kind: "admin"; code: string }>(
             "auth/" + (register ? "register" : "login"),
             "POST",
             register ? { ...loginId, password, name } : { ...loginId, password },
           );
+      if (session.kind === "admin") {
+        const path = "/admin#code=" + encodeURIComponent(session.code);
+        if (Platform.OS === "web") window.location.replace(path);
+        else await Linking.openURL(apiOrigin()!.replace(/\/$/, "") + path);
+        return;
+      }
       await enter(session);
     } catch (e) {
       setError((e as Error).message);
@@ -230,7 +238,7 @@ function SignIn({
                 <T color={C.muted}>
                   {register
                     ? "Nhập thông tin để tạo hồ sơ MedCare của bạn."
-                    : "Đăng nhập để mở không gian bệnh nhân hoặc bác sĩ."}
+                    : "Sử dụng tài khoản MedCare của bạn để tiếp tục."}
                 </T>
               </View>
               {register && (

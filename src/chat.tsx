@@ -36,29 +36,41 @@ export function FloatingChat({visits,role}:{visits:ChatVisit[];role:Role}) {
   const [open,setOpen] = useState(false);
   const [selected,setSelected] = useState<string | null>(null);
   const [onlyUnread,setOnlyUnread] = useState(false);
+  const [inbox,setInbox] = useState<(ChatVisit & {unread:number})[] | null>(null);
+  const [inboxError,setInboxError] = useState("");
   const threads = useMemo(()=>{
     const result = new Map<string,ChatVisit>();
+    if(role==="doctor"){
+      for(const v of inbox ?? []) if(v.threadId) result.set(v.threadId,v);
+      return result;
+    }
     for (const v of visits) if (v.canChat && v.threadId) result.set(v.threadId,v);
     return result;
-  },[visits]);
+  },[visits,role,inbox]);
   const api = useApi();
-  const [unread,setUnread] = useState<string[]>([]);
-  const enabled = threads.size > 0;
+  const [patientUnread,setUnread] = useState<string[]>([]);
+  const unread=role==="doctor"?(inbox??[]).filter(v=>v.unread).map(v=>v.id):patientUnread;
+  const enabled = role==="doctor" || threads.size > 0;
   useEffect(()=>{
     if (!enabled || selected) return;
     let live = true, timer:ReturnType<typeof setTimeout>;
     async function refresh() {
       try {
         if (chatVisible()) {
-          const ids = await api<string[]>("chat/unread");
-          if (live) setUnread(previous=>previous.length===ids.length && previous.every((id,i)=>id===ids[i]) ? previous : ids);
+          if(role==="doctor"){
+            const rows=await api<(ChatVisit & {unread:number})[]>("chat/inbox");
+            if(live){setInbox(rows);setInboxError("");}
+          }else{
+            const ids = await api<string[]>("chat/unread");
+            if (live) setUnread(ids);
+          }
         }
-      } catch { /* Keep the last known badges until the connection returns. */ }
+      } catch(e) { if(live && role==="doctor")setInboxError((e as Error).message); }
       finally { if (live) timer=setTimeout(refresh,open ? 5000 : 15000); }
     }
     void refresh();
     return ()=>{live=false;clearTimeout(timer);};
-  },[api,enabled,open,selected]);
+  },[api,enabled,open,selected,role]);
   if (!enabled) return null;
   const active = selected ? threads.get(selected) : undefined;
   const hasUnread = unread.some(id=>threads.has(id));
@@ -78,7 +90,10 @@ export function FloatingChat({visits,role}:{visits:ChatVisit[];role:Role}) {
       recipient={recipientName(active,role,getDoctor)} detail={role === "doctor" ? chatVisitTime(active) : undefined} close={()=>setSelected(null)}/> :
       <Dialog corner title="Cuộc trò chuyện" onClose={close}>
         <Button variant="outline" label={onlyUnread ? "Hiện tất cả hội thoại" : "Chỉ hiện hội thoại chưa đọc"} onPress={()=>setOnlyUnread(!onlyUnread)}/>
-        {onlyUnread && !hasUnread && <T color={C.muted}>Bạn đã đọc hết tin nhắn.</T>}
+        {role==="doctor" && !!inboxError && <Problem message={inboxError}/>}
+        {role==="doctor" && !inboxError && inbox===null && <ActivityIndicator color={C.blue}/>}
+        {role==="doctor" && !inboxError && inbox?.length===0 && <T color={C.muted}>Chưa có bệnh nhân nào nhắn tin.</T>}
+        {onlyUnread && !hasUnread && threads.size>0 && <T color={C.muted}>Bạn đã đọc hết tin nhắn.</T>}
         {[...threads].filter(([id])=>!onlyUnread || unread.includes(id))
           .sort(([a],[b])=>Number(unread.includes(b))-Number(unread.includes(a)))
           .map(([id,v])=>{

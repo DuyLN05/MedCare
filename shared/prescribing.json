@@ -1,0 +1,51 @@
+{
+  "medicines": [
+    {
+      "id": "paracetamol-500",
+      "name": "Paracetamol",
+      "strength": "500 mg",
+      "unit": "viên"
+    },
+    {
+      "id": "cetirizine-10",
+      "name": "Cetirizin",
+      "strength": "10 mg",
+      "unit": "viên"
+    },
+    {
+      "id": "loratadine-10",
+      "name": "Loratadin",
+      "strength": "10 mg",
+      "unit": "viên"
+    },
+    {
+      "id": "ascorbic-100",
+      "name": "Vitamin C",
+      "strength": "100 mg",
+      "unit": "viên"
+    },
+    {
+      "id": "metformin-500",
+      "name": "Metformin",
+      "strength": "500 mg",
+      "unit": "viên"
+    },
+    {
+      "id": "amlodipine-5",
+      "name": "Amlodipin",
+      "strength": "5 mg",
+      "unit": "viên"
+    }
+  ],
+  "doses": [
+    0.5,
+    1,
+    2
+  ],
+  "frequencies": [
+    1,
+    2,
+    3,
+    4
+  ]
+}

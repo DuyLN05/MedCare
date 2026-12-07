@@ -10,11 +10,14 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "doctors:demo": "node scripts/demo-doctors.cjs",
+    "workflow:demo": "node scripts/workflow-demo.cjs",
     "accounts:demo": "node scripts/demo-doctors.cjs --patient",
+    "payments:demo": "node scripts/payment-demo.cjs",
     "api": "node server/start.cjs",
+    "admin:demo": "node scripts/admin/server.cjs",
     "build:web": "expo export --platform web && node scripts/offline.cjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test server/accounts.test.cjs server/booking.test.cjs server/clinic.test.cjs"
+    "test": "node --test server/payments.test.cjs server/accounts.test.cjs server/booking.test.cjs server/clinic.test.cjs server/busy-periods.test.cjs server/migration.test.cjs server/roster.test.cjs scripts/admin/admin.test.cjs"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",
@@ -26,6 +29,7 @@
     "expo-font": "~58.0.12",
     "expo-image-picker": "~58.0.10",
     "expo-local-authentication": "~58.0.3",
+    "expo-print": "~58.0.9",
     "expo-secure-store": "~58.0.3",
     "expo-sqlite": "~58.0.18",
     "expo-updates": "~58.0.23",

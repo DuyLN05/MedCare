@@ -1,5 +1,8 @@
 # Ma trận kiểm thử MedCare · 07/12/2026
 
+Báo cáo bên dưới ghi nhận phiên bản trước khi chuyển điều phối sang trợ lý. Phân quyền và kịch bản kiểm thử của bản phát triển hiện tại nằm trong [quy trình ba vai trò](MEDCARE_ROLE_WORKFLOW.md).
+
+
 Dữ liệu bệnh nhân, bác sĩ, nội dung đơn và ảnh đều là dữ liệu thử. PASS chỉ áp dụng ở tầng ghi trong cột bằng chứng. “Web” là Edge headless chạy bản Expo export qua loopback, truy cập API thật và SQLite tách riêng. Ảnh thư viện dùng assets/icon.png.
 
 | Ca / vai trò | Điều kiện, dữ liệu và các bước | Mong đợi | Thực tế / bằng chứng | Trạng thái |

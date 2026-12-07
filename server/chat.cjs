@@ -14,6 +14,17 @@ function appointmentChat(db) {
     const reader = doctor ? "doctor" : "patient";
     if (id === null) {
       if (req.method !== "GET") return reply(405,{error:"Thao tác không hợp lệ."});
+      if (url.pathname === "/api/chat/inbox") {
+        if (!doctor) return reply(403,{error:"Cần tài khoản bác sĩ."});
+        const rows=db.prepare(`SELECT t.threadId, v.id,v.doctor,v.patientName,v.date,v.time,
+          MAX(m.id>COALESCE(r.last_id,0)) AS unread
+          FROM chat_threads t JOIN chat_messages m ON m.appointment=t.id AND m.sender='patient'
+          JOIN appointment_chat_access a ON a.id=t.id AND a.canChat
+          JOIN clinic_visits v ON v.id=t.threadId
+          LEFT JOIN chat_reads r ON r.appointment=t.id AND r.reader='doctor'
+          WHERE t.doctor=? GROUP BY t.threadId ORDER BY MAX(m.id) DESC`).all(doctor);
+        return reply(200,rows);
+      }
       const unread = db.prepare(`SELECT DISTINCT t.threadId AS id FROM appointment_chat_access a JOIN chat_threads t ON t.id=a.id
         LEFT JOIN chat_reads r ON r.appointment=a.id AND r.reader=?
         WHERE a.${doctor ? "doctor" : "owner"}=? AND a.canChat AND EXISTS (

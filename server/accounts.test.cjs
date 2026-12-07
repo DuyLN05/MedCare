@@ -30,7 +30,7 @@ test("Phone registration and login share a canonical number", async t => {
 });
 
 test("Account sign-in isolates appointments and revokes only the signed-out session", async (t) => {
-  const store = createApi(":memory:"),
+  const store = require("../scripts/test-work-hours.cjs").fixtureApi(),
     server = http.createServer(store.handler);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(async () => {

@@ -1,5 +1,8 @@
 # Kiểm tra MedCare · Đề tài 08 · 07/12/2026
 
+Báo cáo bên dưới ghi nhận phiên bản trước khi chuyển điều phối sang trợ lý. Phân quyền và kịch bản kiểm thử của bản phát triển hiện tại nằm trong [quy trình ba vai trò](MEDCARE_ROLE_WORKFLOW.md).
+
+
 ## Kết quả đối chiếu
 
 | Yêu cầu | Triển khai sau sửa | Mức xác minh |

@@ -1,3 +1,5 @@
+import {ProposalActions,type ProposalReply} from "./src/slot-picker";
+import {paymentLabels,money} from "./src/model";
 import {DirectoryProvider,useDirectory} from "./src/directory";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -34,6 +36,7 @@ import {
   UserRound,
   X,
 } from "lucide-react-native";
+import {AssistantWorkspace} from "./src/assistant-workspace";
 import {DoctorWorkspace} from "./src/doctor-workspace";
 import { Dashboard } from "./src/dashboard";
 import { Booking, AppointmentDetails } from "./src/booking";
@@ -63,6 +66,7 @@ import {
 } from "./src/model";
 import {
   Avatar,
+  Badge,
   Brand,
   Button,
   C,
@@ -124,7 +128,8 @@ type AppointmentNotice = {
   patientName: string;
   date: string;
   time: string;
-} & ({kind: "completed"} | {kind: "rescheduled"; previousDate: string; previousTime: string});
+} & ({kind: "affected" | "confirmed"} | {kind:"payment";event:string;amount:number;ref:string} | {kind:"reminder";remaining:number} | {kind:"declined";reason?:string|null} | {kind:"completed";appointment:string} | {kind: "rescheduled"; previousDate: string; previousTime: string}
+  | {kind:"proposal";proposalId:number;previousDate:string;previousTime:string;reason:string});
 
 function Shell() {
   const {doctors,getDoctor} = useDirectory();
@@ -136,6 +141,24 @@ function Shell() {
   const [noticeError,setNoticeError] = useState("");
   const noticeVersion = useRef(0);
   const acknowledging = useRef(false);
+  const respondToNotice:ProposalReply=async(action,choice)=>{
+    if (notice?.kind!=="proposal" || acknowledging.current) return false;
+    acknowledging.current=true;
+    noticeVersion.current++;
+    setNoticeBusy(true);
+    setNoticeError("");
+    try {
+      applyList(await api<Appointment[]>("proposals/"+notice.proposalId+"/"+action,"PUT",choice));
+      setNotice(null);
+    } catch (error) {
+      setNoticeError((error as Error).message);
+      return false;
+    } finally {
+      acknowledging.current=false;
+      setNoticeBusy(false);
+    }
+    await sync();return true;
+  };
   async function acknowledgeNotice() {
     if (!notice || acknowledging.current) return;
     acknowledging.current = true;
@@ -144,6 +167,7 @@ function Shell() {
     setNoticeError("");
     try {
       setNotice(await api<AppointmentNotice | null>("appointment-notices/" + notice.id, "DELETE"));
+      return true;
     } catch {
       setNoticeError("Chưa thể đánh dấu đã đọc. Vui lòng thử lại khi có mạng.");
     } finally {
@@ -165,6 +189,7 @@ function Shell() {
     [online, setOnline] = useState(true),
     [hydrated, setHydrated] = useState(false),
     [warning, setWarning] = useState("");
+  const [history,setHistory]=useState(false);
   const [booking, setBooking] = useState<Doctor | null>(null),
     [details, setDetails] = useState<Appointment | null>(null),
     [overlay, setOverlay] = useState<"bell" | "profile" | "help" | "filters" | null>(null);
@@ -231,7 +256,8 @@ function Shell() {
         if (m) setMembers(JSON.parse(m));
         if (f) setFavorites(JSON.parse(f));
         if (a) {
-          setAppointments(JSON.parse(a));
+          const cached: Array<Omit<Appointment,"status"> & {status:Appointment["status"]|"checked_in"}> = JSON.parse(a);
+          setAppointments(cached.map(visit=>({...visit,status:visit.status==="checked_in"?"confirmed":visit.status})));
           cachedAppointments.current = a;
         }
       } catch {
@@ -376,10 +402,16 @@ function Shell() {
   const visibleAppointments = appointments.filter((a) =>
     listTab === "Sắp tới"
       ? isUpcoming(a)
-      : listTab === "Đã từ chối" ? a.status==="declined" : listTab === "Đã khám" ? a.status==="completed" : listTab === "Đã hủy"
+      : listTab === "Đang khám" ? a.status==="in_progress" : listTab === "Vắng mặt" ? a.status==="absent" : listTab === "Đã từ chối" ? a.status==="declined" : listTab === "Đã khám" ? a.status==="completed" : listTab === "Đã hủy"
         ? a.status === "cancelled"
         : (a.status === "confirmed" || a.status === "pending") && !isUpcoming(a),
   );
+  const appointmentsByDay = new Map<string, Appointment[]>();
+  for (const visit of visibleAppointments) {
+    const group = appointmentsByDay.get(visit.date);
+    if (group) group.push(visit);
+    else appointmentsByDay.set(visit.date, [visit]);
+  }
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "white" }}>
       <StatusBar barStyle="dark-content" />
@@ -589,6 +621,14 @@ function Shell() {
                   </View>
                 )}
               </View>
+              {appointments.filter(v=>v.affected && v.status==="confirmed").map(v=><Button key={"busy-"+v.id} variant="outline" label={"Lịch bị ảnh hưởng, đang chờ đổi giờ · "+v.time+" · "+dayText(v.date)} onPress={()=>setDetails(v)}/>)}
+              {appointments.filter(v=>v.proposal).map(v=><Button key={v.id} variant="outline" label={"Xem đề nghị đổi giờ · "+v.time+" · "+dayText(v.date)} onPress={()=>setDetails(v)}/>)}
+              {notice?.kind==="reminder" && <View style={[panel,{padding:14,gap:6,backgroundColor:C.pale}]}>
+                <T bold={700}>{notice.remaining<=3600000?"Lịch khám trong một giờ tới":"Lịch khám trong 24 giờ tới"}</T>
+                <T>{notice.patientName} · {getDoctor(notice.doctor).name} · {notice.time} · {dayText(notice.date,true)}</T>
+                <Button variant="outline" label="Đã xem nhắc lịch" disabled={noticeBusy} onPress={acknowledgeNotice}/>
+                <Problem message={noticeError}/>
+              </View>}
               {!!warning && <Problem message={warning} />}
               {page === "home" && (
                 <Dashboard
@@ -701,8 +741,15 @@ function Shell() {
               )}
               {page === "appointments" && (
                 <>
+                  <View style={[row,{flexWrap:"wrap",justifyContent:"space-between",gap:10}]}>
+                    <Button label="Đặt lịch khám mới" icon={ArrowRight} onPress={()=>find()}/>
+                    <View style={[row,{flexWrap:"wrap",gap:8}]}>
+                      <Button variant="soft" label="Lịch sử giao dịch" onPress={()=>setHistory(true)}/>
+                      {online && <Button variant="outline" label="Làm mới lịch hẹn" onPress={sync}/>}
+                    </View>
+                  </View>
                   <View style={[row, { flexWrap: "wrap", gap: 7 }]}>
-                    {["Sắp tới", "Đã khám", "Đã qua", "Đã hủy", "Đã từ chối"].map((t) => (
+                    {["Sắp tới", "Đang khám", "Vắng mặt", "Đã khám", "Đã qua", "Đã hủy", "Đã từ chối"].map((t) => (
                       <Chip
                         key={t}
                         label={t}
@@ -710,7 +757,7 @@ function Shell() {
                         onPress={() => setListTab(t)}
                       />
                     ))}
-                    {online && <Button variant="outline" label="Làm mới lịch hẹn" onPress={sync} />}
+
                   </View>
                   {!online && (
                     <View style={[panel, { padding: 14, gap: 8 }]}>
@@ -724,44 +771,47 @@ function Shell() {
                       />
                     </View>
                   )}
-                  {visibleAppointments.map((a) => {
-                    const d = getDoctor(a.doctor);
-                    return (
-                      <Tap
-                        key={a.id}
-                        onPress={() => setDetails(a)}
-                        style={[panel, row, { padding: 17, gap: 11 }]}
-                      >
-                        <Avatar doctor={d} size={48} />
-                        <View style={{ flex: 1, gap: 3 }}>
-                          <T bold={700}>
-                            {d.title}. {d.name}
-                          </T>
-                          <T size={12} color={C.muted}>
-                            {d.specialty} ·{" "}
-                            {members.find((m) => m.id === a.member)?.name ||
-                              a.patientName || "Người thân"}
-                          </T>
-                          <T size={13} color={C.blue} bold={500}>
-                            {a.time} · {dayText(a.date, true)}
-                          </T>
-                          <T size={12} color={C.muted}>{appointmentLabel(a)}</T>
-                        </View>
-                        <ChevronRight color={C.light} size={18} />
-                      </Tap>
-                    );
-                  })}
+                  {Array.from(appointmentsByDay, ([date, visits]) => (
+                    <View key={date} style={[panel,{overflow:"hidden"}]}>
+                      <View style={[row,{gap:8,flexWrap:"wrap",paddingHorizontal:16,paddingVertical:12,backgroundColor:"#EBF2FB"}]}>
+                        <CalendarDays size={18} color={C.deep}/>
+                        <T bold={700} color={C.deep}>{dayLong(date)} · {date.slice(0,4)}</T>
+                        <T size={13} color={C.muted}>{visits.length} lịch hẹn</T>
+                      </View>
+                      {visits.map(a => {
+                        const d = getDoctor(a.doctor);
+                        const patient = members.find(m=>m.id===a.member)?.name || a.patientName || "Người thân";
+                        const status = appointmentLabel(a);
+                        const waiting = a.proposal || a.status==="pending" || a.status==="awaiting_payment";
+                        const confirmed = a.status==="confirmed" || a.status==="completed";
+                        const wide = desktop && !large;
+                        return <Tap key={a.id} onPress={()=>setDetails(a)}
+                          label={d.title+". "+d.name+" · "+patient+" · "+a.time+" · "+dayText(date,true)+" · "+status}
+                          style={{padding:16,gap:12,borderTopWidth:1,borderColor:C.border,flexDirection:wide?"row":"column",alignItems:wide?"center":"stretch"}}>
+                          <View style={[row,{gap:10,flexWrap:"wrap",justifyContent:"space-between"}]}>
+                            <T size={20} bold={700} color={C.deep}>{a.time}</T>
+                            {!wide && <Badge label={status} dot color={waiting?"#81500B":confirmed?"#126455":C.muted} bg={waiting?"#FFF1D7":confirmed?"#E4F4EE":C.bg}/>}
+                          </View>
+                          <View style={[row,{gap:12,flex:wide?1:undefined}]}>
+                            <Avatar doctor={d} size={44}/>
+                            <View style={{flex:1,gap:3}}>
+                              <T bold={700}>{d.title}. {d.name}</T>
+                              <T size={13} color={C.muted}>{d.specialty} · {patient}</T>
+                            </View>
+                            {!wide && <ChevronRight color={C.light} size={18}/>}
+                          </View>
+                          {wide && <View style={[row,{gap:14}]}><Badge label={status} dot color={waiting?"#81500B":confirmed?"#126455":C.muted} bg={waiting?"#FFF1D7":confirmed?"#E4F4EE":C.bg}/><ChevronRight color={C.light} size={18}/></View>}
+                        </Tap>;
+                      })}
+                    </View>
+                  ))}
                   {visibleAppointments.length === 0 && (
                     <Empty
                       icon={CalendarDays}
                       title="Chưa có lịch hẹn trong mục này"
                     />
                   )}
-                  <Button
-                    label="Đặt lịch khám mới"
-                    icon={ArrowRight}
-                    onPress={() => find()}
-                  />
+
                 </>
               )}
               {page === "family" && (
@@ -853,6 +903,14 @@ function Shell() {
           }}
         />
       )}
+      {history && <Dialog title="Lịch sử giao dịch" onClose={()=>setHistory(false)}>
+        {!appointments.some(a=>a.payment) && <T>Chưa có giao dịch.</T>}
+        {appointments.filter(a=>a.payment).map(a=><Tap key={a.id} onPress={()=>{setHistory(false);setDetails(a)}} style={[panel,{padding:12,gap:4}]}>
+          <T bold={700}>{money(a.payment!.amount)} · {paymentLabels[a.payment!.state]}</T>
+          <T>{getDoctor(a.doctor).name} · {dayText(a.date,true)} · {a.time}</T>
+          <T size={13}>{a.payment!.simulated?"Mô phỏng":"VNPay"} · {a.payment!.ref}</T>
+        </Tap>)}
+      </Dialog>}
       {details && (
         <AppointmentDetails
           item={appointments.find(a => a.id === details.id) ?? details}
@@ -862,17 +920,41 @@ function Shell() {
           onChange={applyList}
         />
       )}
-      {notice && !overlay && !booking && !details && (
-        <Dialog title={notice.kind === "completed" ? "Bác sĩ xác nhận đã khám xong" : "Bác sĩ đã đổi lịch khám"} onClose={() => {
+      {notice && notice.kind!=="reminder" && !history && !overlay && !booking && !details && (
+        <Dialog title={{
+          payment:notice.kind==="payment" && notice.ref.startsWith("demo-")?"Kết quả thanh toán mô phỏng":"Thông báo giao dịch VNPay",
+          confirmed:"Lịch hẹn đã được xác nhận",
+          proposal:"Phòng khám đề nghị đổi lịch",
+          declined:"Lịch hẹn đã bị từ chối",
+          completed:"Bác sĩ xác nhận đã khám xong",
+          affected:"Lịch khám cần điều phối",
+          rescheduled:"Bác sĩ đã đổi lịch khám"
+        }[notice.kind]} onClose={() => {
           if (noticeError && !noticeBusy) { setNotice(null); setNoticeError(""); }
           else void acknowledgeNotice();
         }}>
-          <T>{getDoctor(notice.doctor).title}. {getDoctor(notice.doctor).name} {notice.kind === "completed" ? "đã hoàn tất buổi khám cho" : "đã đổi lịch khám của"} {notice.patientName}.</T>
-          {notice.kind === "rescheduled" && <T color={C.muted}>Lịch cũ: {notice.previousTime} · {dayText(notice.previousDate,true)}</T>}
-          <T bold={700}>{notice.kind === "completed" ? "Buổi khám" : "Lịch mới"}: {notice.time} · {dayText(notice.date,true)}</T>
-          {notice.kind === "completed" && <T>Bạn có thể xem kết quả trong Sổ y bạ điện tử.</T>}
+          <View style={[panel,{padding:16,gap:6,backgroundColor:C.bg}]}>
+            <T size={14} color={C.muted}>Người khám</T>
+            <T size={20} bold={700}>{notice.patientName}</T>
+            <T>{getDoctor(notice.doctor).title}. {getDoctor(notice.doctor).name}</T>
+            <T color={C.muted}>{getDoctor(notice.doctor).specialty}</T>
+            {(notice.kind === "rescheduled" || notice.kind==="proposal") && <T>{notice.kind==="proposal"?"Lịch hiện tại":"Lịch cũ"} · {notice.previousTime} · {dayText(notice.previousDate,true)}</T>}
+            <T bold={700}>{notice.kind === "rescheduled" ? "Lịch mới: " : notice.kind==="proposal" ? "Giờ đề xuất · " : ""}{notice.time} · {dayText(notice.date,true)}</T>
+          </View>
+          {notice.kind==="payment" && <T>{paymentLabels[notice.event]} · {money(notice.amount)}{"\n"}Mã giao dịch {notice.ref}</T>}
+          {notice.kind==="confirmed" && <T>Phòng khám đã xác nhận giờ hẹn của bạn.</T>}
+          {notice.kind==="declined" && <T>{notice.reason ? "Lý do từ chối: "+notice.reason : "Phòng khám chưa cung cấp lý do từ chối."} Bạn có thể chọn giờ khác trong mục Tìm bác sĩ.</T>}
+          {notice.kind==="affected" && <T>Phòng khám đang điều phối lịch. Bạn có thể phản hồi đề nghị đổi giờ trong mục Lịch hẹn.</T>}
+          {notice.kind==="completed" && <Button variant="outline" label="Xem kết quả trong sổ y bạ" disabled={noticeBusy} onPress={async()=>{
+            if(await acknowledgeNotice()){setResultId(notice.appointment);setVaultAction("all");go("records")}
+          }}/>}
           <Problem message={noticeError}/>
-          <Button label={noticeBusy ? "Đang lưu…" : "Đã đọc"} disabled={noticeBusy} onPress={acknowledgeNotice}/>
+          {notice.kind==="proposal" && <>
+            {!!notice.reason && <T>Lý do đổi lịch: {notice.reason}</T>}
+            <T color={C.muted}>Lịch hiện tại được giữ đến khi bạn đồng ý với giờ mới.</T>
+            <ProposalActions key={notice.proposalId} doctor={notice.doctor} date={notice.date} time={notice.time} busy={noticeBusy} respond={respondToNotice}/>
+          </>}
+          <Button label={noticeBusy ? "Đang lưu…" : notice.kind==="proposal" ? "Để sau" : "Đã đọc"} variant={notice.kind==="proposal"?"soft":"blue"} disabled={noticeBusy} onPress={acknowledgeNotice}/>
         </Dialog>
       )}
       {overlay === "filters" && (
@@ -994,6 +1076,7 @@ function Shell() {
 }
 function Workspace(){
  const {session}=useAccount();
+ if(session.kind==="account" && session.assistant)return <AssistantWorkspace/>;
  return session.kind==="account" && session.doctorId ? <DoctorWorkspace/> : <Shell/>;
 }
 export default function App() {

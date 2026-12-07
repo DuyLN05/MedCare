@@ -1,6 +1,7 @@
 const path = require("node:path"),
   fs = require("node:fs"),
   http = require("node:http");
+const { adminPage } = require("./admin-page.cjs");
 const { localApi } = require("./api.cjs");
 const api = localApi(),
   root = path.resolve(__dirname, "../dist");
@@ -17,7 +18,7 @@ const types = {
 };
 http
   .createServer((req, res) =>
-    api.handler(req, res, async () => {
+    api.handler(req, res, () => adminPage(req,res,async () => {
       let url;
       try {
         url = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
@@ -50,7 +51,7 @@ http
       res.writeHead(200,headers);
       if (req.method === "HEAD") return res.end();
       fs.createReadStream(source).on("error",()=>res.destroy()).pipe(res);
-    }),
+    })),
   )
   .listen(Number(process.env.PORT || 3001), process.env.MEDCARE_BIND_HOST || "0.0.0.0", function () {
     console.log(

@@ -1,0 +1,36 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const {DatabaseSync}=require("node:sqlite");
+const {mkdtempSync,rmSync}=require("node:fs");
+const {tmpdir}=require("node:os");
+const {join}=require("node:path");
+const {createApi}=require("./api.cjs");
+const {provisionDemoDoctors}=require("../scripts/demo-doctors.cjs");
+const {seedVisits}=require("../scripts/workflow-demo.cjs");
+
+test("upgrade preserves historical results, unexamined bookings and repeated demo setup",t=>{
+  const dir=mkdtempSync(join(tmpdir(),"medcare-migrate-"));
+  const filename=join(dir,"demo.sqlite"),db=new DatabaseSync(filename);
+  t.after(()=>{db.close();rmSync(dir,{recursive:true})});
+  db.exec(`CREATE TABLE appointments(id TEXT PRIMARY KEY,owner TEXT NOT NULL,doctor TEXT NOT NULL,date TEXT NOT NULL,
+    time TEXT NOT NULL,member TEXT NOT NULL,status TEXT NOT NULL,request TEXT NOT NULL, UNIQUE(owner,request));
+    CREATE UNIQUE INDEX active_doctor_slot ON appointments(doctor,date,time) WHERE status IN ('pending','confirmed');
+    CREATE TABLE visit_results(appointment TEXT PRIMARY KEY,summary TEXT NOT NULL,prescription TEXT NOT NULL);
+    INSERT INTO appointments VALUES('old','demo','chau','2025-10-01','08:00','self','confirmed','old');
+    INSERT INTO appointments VALUES('arrival','demo','chau','2025-10-01','09:00','self','checked_in','arrival');
+    INSERT INTO appointments VALUES('exam','demo','chau','2025-10-01','08:30','self','confirmed','exam');
+    INSERT INTO visit_results VALUES('exam','Kết quả cũ','Đơn thuốc cũ');`);
+  for(let i=0;i<2;i++){
+    createApi(filename).close();
+    const backup=new DatabaseSync(filename+".before-roster.sqlite",{readOnly:true});
+    try{assert.equal(backup.prepare("SELECT prescription FROM visit_results WHERE appointment='exam'").get().prescription,"Đơn thuốc cũ")}finally{backup.close()}
+    provisionDemoDoctors(db);
+    db.prepare("INSERT OR IGNORE INTO accounts VALUES('demo','benhnhan@example.test','Bệnh nhân','','')").run();
+    seedVisits(db);
+    assert.deepEqual(db.prepare("SELECT status FROM clinic_visits WHERE id IN ('exam','old') ORDER BY id").all().map(v=>v.status),["completed","confirmed"]);
+    assert.equal(db.prepare("SELECT prescription FROM visit_results WHERE appointment='exam'").get().prescription,"Đơn thuốc cũ");
+    assert.equal(db.prepare("SELECT status FROM appointments WHERE id=\'arrival\'").get().status,"confirmed");
+    assert.equal(db.prepare("SELECT count(*) AS n FROM appointments").get().n,9);
+    assert.deepEqual(db.prepare("SELECT doctor FROM assistant_assignments WHERE active=1").all().map(v=>v.doctor),["chau"]);
+  }
+});

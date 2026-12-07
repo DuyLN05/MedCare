@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MedCare · Quản trị cục bộ</title><link rel="stylesheet" href="/admin.css"><script defer src="/admin.js"></script></head>
+<body><header><strong>Med<span>Care</span></strong> Quản trị cục bộ <button hidden id="logout">Đăng xuất</button></header>
+<main><section id="login"><h1>Đăng nhập quản trị</h1><form id="credentials">
+<label>Email quản trị<input name="identifier" type="email" autocomplete="username" required></label>
+<label>Mật khẩu<input name="password" type="password" autocomplete="current-password" required></label>
+<button>Đăng nhập</button></form></section>
+<section hidden id="workspace"><nav aria-label="Danh mục"></nav><div class="content"><div class="bar"><h1 id="heading"></h1><button id="add">＋ Thêm mới</button></div><div class="list"><label for="search">Tìm trong danh mục</label><input id="search" type="search" placeholder="Nhập tên hoặc thông tin cần tìm"><p id="count" role="status"></p><div id="rows"></div></div></div></section>
+<p role="status" id="message"></p></main>
+<dialog aria-labelledby="editorTitle"><form id="editor"><h2 id="editorTitle"></h2><div id="fields"></div><p role="alert" id="problem"></p><div class="actions"><button type="button" id="cancel">Hủy</button><button id="submit">Lưu</button></div></form></dialog>
+</body></html>

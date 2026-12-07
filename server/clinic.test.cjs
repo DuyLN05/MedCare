@@ -7,13 +7,60 @@ const { join } = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
 const { createApi, dateKey } = require("./api.cjs");
 const { provisionDemoDoctors, profiles } = require("../scripts/demo-doctors.cjs");
+const { scryptSync, randomBytes } = require("node:crypto");
 
-test("only the assigned doctor can confirm a pending appointment", async (t) => {
+test("profile admin edits reach the mobile directory and preserve concurrent changes", async t => {
+  const password = randomBytes(20).toString("hex"), email = "admin@medcare.test";
+  const salt = randomBytes(16).toString("hex");
+  const storage=new DatabaseSync(":memory:");
+  const api = createApi(storage,{email,verifier:salt+":"+scryptSync(password,salt,64).toString("hex")});
+  const server = http.createServer(api.handler);
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  t.after(async()=>{await new Promise(resolve=>server.close(resolve)); api.close();});
+  const root = "http://127.0.0.1:"+server.address().port+"/api/";
+  const login = password => fetch(root+"admin/login",{method:"POST",body:JSON.stringify({email,password})});
+  assert.equal((await login("wrong")).status,401);
+  const admin = {Authorization:"Bearer "+(await (await login(password)).json()).token};
+  const patient = {Authorization:"Bearer "+randomBytes(32).toString("hex")};
+  const url = root+"admin/profiles";
+  assert.equal((await fetch(url,{headers:patient})).status,401);
+  const {profiles} = await (await fetch(url,{headers:admin})).json();
+  const doctor = {...profiles[0],name:"Bác sĩ kiểm thử"};
+  const update = {method:"PUT",headers:admin,body:JSON.stringify(doctor)};
+  assert.equal((await fetch(url+"/"+doctor.id,update)).status,200);
+  assert.equal((await fetch(url+"/"+doctor.id,update)).status,409);
+  const mobile = await (await fetch(root+"doctor-profiles",{headers:patient})).json();
+  assert.equal(mobile.find(d=>d.id===doctor.id).name,doctor.name);
+  const draft={...doctor,name:"Bác sĩ mới",version:0};
+  const create=await fetch(url,{method:"POST",headers:admin,body:JSON.stringify(draft)});
+  assert.equal(create.status,200);
+  const created=await create.json();
+  const directory=()=>fetch(root+"directory",{headers:patient}).then(r=>r.json());
+  assert.ok((await directory()).some(d=>d.id===created.id));
+  const remove=()=>fetch(url+"/"+created.id,{method:"DELETE",headers:admin,body:JSON.stringify({version:created.version})});
+  const date=dateKey(2);
+  await fetch(root+"session",{method:"POST",headers:patient});
+  storage.prepare("INSERT INTO agreed_work_periods VALUES(?,?,?,?)").run(created.id,new Date(date).getUTCDay(),"08:00","10:30");
+  const booking=await fetch(root+"appointments",{method:"POST",headers:patient,body:JSON.stringify({
+    doctor:created.id,date,time:"08:00",member:"self",request:"directory-test"
+  })});
+  assert.equal(booking.status,201);
+  assert.equal((await remove()).status,409);
+  const unused=await (await fetch(url,{method:"POST",headers:admin,body:JSON.stringify(draft)})).json();
+  assert.equal((await fetch(url+"/"+unused.id,{method:"DELETE",headers:admin,body:JSON.stringify({version:unused.version})})).status,200);
+  assert.ok(!(await directory()).some(d=>d.id===unused.id));
+  assert.equal((await fetch(root+"chat/unread",{headers:admin})).status,401);
+  assert.equal((await fetch(root+"admin/logout",{method:"POST",headers:admin})).status,200);
+  assert.equal((await fetch(url,{headers:admin})).status,401);
+});
+
+test("assistant coordination, patient consent and doctor completion", async (t) => {
+  t.mock.method(Date,"now",()=>Date.parse("2026-12-07T07:00:00+07:00"));
   const dir = mkdtempSync(join(tmpdir(), "medcare-confirm-"));
   const filename = join(dir, "booking.sqlite");
   const api = createApi(filename);
   const db = new DatabaseSync(filename);
-  provisionDemoDoctors(db);
+  provisionDemoDoctors(db);require("../scripts/test-work-hours.cjs").allowTestHours(db);
   db.close();
   const server = http.createServer(api.handler);
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -27,11 +74,12 @@ test("only the assigned doctor can confirm a pending appointment", async (t) => 
     { method, headers: { Authorization: "Bearer " + token }, body: JSON.stringify(body) }
   );
   const patient = (await (await call("auth/register", "POST", "", {
-    name: "Test Patient", email: "patient@example.test", password: "patient-test123"
+    assistant:true,doctorId:"chau",name: "Test Patient", email: "patient@example.test", password: "patient-test123"
   })).json()).token;
   const [doctor, other] = await Promise.all(profiles.map(async profile =>
     (await (await call("auth/login", "POST", "", profile)).json()).token
   ));
+  const assistant=(await (await call("auth/login","POST","",{email:"troly@example.test",password:"troly1234"})).json()).token;
   const body = { doctor: profiles[0].doctor, date: dateKey(1), time: "09:30", member: "self", request: "confirm-test" };
   await t.test("doctor profile edits are scoped to the signed-in doctor and visible to patients", async () => {
     const profile = {name:"Bác sĩ thử nghiệm",title:"BS",years:8,bio:"Giới thiệu thử nghiệm",version:0};
@@ -58,7 +106,7 @@ test("only the assigned doctor can confirm a pending appointment", async (t) => 
   }
   const path = "doctor/appointments/" + visit.id + "/confirm";
   assert.equal((await call(path, "PUT", patient)).status, 403);
-  assert.equal((await call(path, "PUT", other)).status, 404);
+  assert.equal((await call(path, "PUT", other)).status, 403);
   const [waiting] = await (await call("doctor/appointments", "GET", doctor)).json();
   assert.equal(waiting.status, "pending");
   assert.equal(waiting.note,note);
@@ -76,68 +124,150 @@ test("only the assigned doctor can confirm a pending appointment", async (t) => 
     assert.equal((await call(path,"PUT",doctor,{previous:"",note:"Khác"})).status,409);
     assert.equal((await call(path,"PUT",doctor,{previous:draft.note,note:""})).status,200);
   });
-  const move = {previousDate: body.date, previousTime: body.time, date: dateKey(2), time:"13:30"};
-  assert.equal((await call(appointmentPath+"/reschedule","PUT",other,move)).status,404);
-  assert.equal((await call(appointmentPath+"/decline","PUT",patient,move)).status,403);
-  const hours = {date:move.date,time:move.time,open:false};
-  assert.equal((await call("doctor/hours","PUT",doctor,hours)).status,200);
-  assert.equal((await call(appointmentPath+"/reschedule","PUT",doctor,move)).status,409);
-  assert.equal(await (await call("reschedule-notices","GET",patient)).json(),null);
-  await call("doctor/hours","PUT",doctor,{...hours,open:true});
-  assert.equal((await call(appointmentPath+"/reschedule","PUT",doctor,move)).status,200);
-  const [moved] = await (await call("appointments","GET",patient)).json();
-  assert.deepEqual([moved.date,moved.time,moved.status],[move.date,move.time,"pending"]);
-  await t.test("rescheduling notifies only the patient on login until acknowledged", async () => {
-    const login = await call("auth/login","POST","",{email:"patient@example.test",password:"patient-test123"});
-    const returning = (await login.json()).token;
-    const notices = "reschedule-notices";
-    const notice = await (await call(notices,"GET",returning)).json();
-    assert.deepEqual([notice.previousDate,notice.previousTime,notice.date,notice.time],
-      [body.date,body.time,move.date,move.time]);
-    assert.equal(notice.doctor,body.doctor);
-    const stranger = (await (await call("auth/register","POST","",{
-      name:"Test Other",email:"other@example.test",password:"other-test123"
-    })).json()).token;
-    assert.equal(await (await call(notices,"GET",stranger)).json(),null);
-    await call(notices+"/"+notice.id,"DELETE",stranger);
-    assert.equal((await (await call(notices,"GET",returning)).json()).id,notice.id);
-    await call(appointmentPath+"/reschedule","PUT",doctor,move);
-    assert.equal(await (await call(notices+"/"+notice.id,"DELETE",returning)).json(),null);
-    assert.equal(await (await call(notices,"GET",patient)).json(),null);
-  });
-  assert.equal((await call(path+"?date="+body.date+"&time="+body.time,"PUT",doctor)).status,409);
-  for (let attempt = 0; attempt < 2; attempt++) {
-    assert.equal((await call(path, "PUT", doctor)).status, 200);
+
+  const q="?doctor=chau&date="+dateKey();
+  const schedule=(operation,data={},token=assistant)=>call("assistant/"+operation+q,"PUT",token,data);
+  const change=(action,data={})=>schedule("appointments/"+visit.id+"/"+action,data);
+  const current=async()=> (await (await call("appointments","GET",patient)).json()).find(v=>v.id===visit.id);
+  const stranger=(await (await call("auth/register","POST","",{name:"Test Other",email:"other@example.test",password:"other-test123"})).json()).token;
+  assert.equal((await call(path,"PUT",doctor)).status,403);
+  assert.equal((await call("assistant/schedule?doctor=anh&date="+dateKey(),"GET",assistant)).status,403);
+  const snapshot=await (await call("assistant/schedule"+q,"GET",assistant)).json();
+  assert.deepEqual(Object.keys(snapshot.visits[0]).sort(),["id","patientName","status","doctor","date","time","contact","closed","canAbsent"].sort());
+  for(const endpoint of ["doctor/appointments","appointments","appointments/"+visit.id+"/result",chatPath])
+    assert.equal((await call(endpoint,"GET",assistant)).status,403);
+  for(const token of [doctor,patient])assert.equal((await schedule("appointments/"+visit.id+"/check-in",{},token)).status,403);
+  assert.equal((await schedule("hours",{date:body.date,time:"11:45",open:true})).status,409);
+  assert.equal((await change("check-in")).status,404);
+  assert.equal((await call(appointmentPath+"/start","PUT",doctor)).status,409);
+  assert.equal((await change("confirm")).status,200);
+  assert.equal((await call("appointments/"+visit.id,"DELETE",patient)).status,409);
+  assert.equal((await current()).status,"confirmed");
+  assert.equal((await change("confirm")).status,200);
+  const confirmed=await (await call("appointment-notices","GET",patient)).json();
+  assert.equal(confirmed.kind,"confirmed");
+  assert.equal(confirmed.time,body.time);
+  assert.equal(await (await call("appointment-notices/"+confirmed.id,"DELETE",patient)).json(),null);
+  assert.equal((await change("absent")).status,409);
+  assert.equal((await call(appointmentPath+"/start","PUT",doctor)).status,409);
+  const result={summary:"Kết quả thử",prescription:"Đơn thử"};
+  assert.equal((await call(appointmentPath+"/result","PUT",assistant,result)).status,403);
+  assert.equal((await call(appointmentPath+"/result","PUT",doctor,result)).status,409);
+  const plan=new DatabaseSync(filename);
+  try{
+    plan.prepare("INSERT OR REPLACE INTO agreed_work_periods VALUES(?,?,?,?)").run("chau",new Date(body.date+"T12:00:00Z").getUTCDay(),"08:00","10:30");
+    assert.equal((await schedule("hours",{date:body.date,time:"14:00",open:true})).status,409);
+    assert.equal((await call("appointments","POST",patient,{...body,time:"14:00",request:"outside-agreement"})).status,409);
+  }finally{plan.close()}
+  const move={date:dateKey(),time:"13:30",reason:"Đổi ca"};
+  let previousProposalId=null;
+  const offer=async(data)=>{
+    assert.equal((await change("propose",{...data,previousProposalId})).status,200);
+    previousProposalId=(await current()).proposal.id;
+    return previousProposalId;
+  };
+  const answer=(id,action,token=patient)=>call("proposals/"+id+"/"+action,"PUT",token);
+  const original=await offer(move);
+  assert.equal((await change("confirm")).status,409);
+  assert.equal((await change("decline")).status,409);
+  const inboxFor=async(token)=> (await call("appointment-notices","GET",token)).json();
+  const notice=await inboxFor(patient);
+  assert.equal(notice.proposalId,original);
+  assert.equal(notice.previousTime,body.time);
+  assert.equal(notice.time,move.time);
+  assert.equal(notice.reason,move.reason);
+  await call("appointment-notices/"+notice.id,"DELETE",stranger);
+  assert.deepEqual(await inboxFor(patient),notice);
+  await call("appointment-notices/"+notice.id,"DELETE",patient);
+  assert.equal(await inboxFor(patient),null);
+  assert.equal((await current()).proposal.id,original);
+  assert.equal((await answer(original,"accept",stranger)).status,404);
+  assert.equal((await answer(original,"reject")).status,200);
+  assert.equal((await current()).date,body.date);
+  assert.equal((await change("propose",{...move,previousProposalId:null})).status,409);
+  const replaced=await offer(move);
+  const latest=await offer({...move,time:"14:00"});
+  assert.equal((await inboxFor(patient)).proposalId,latest);
+  assert.equal((await answer(replaced,"accept")).status,409);
+  await call("appointments","POST",stranger,{...body,date:move.date,time:"14:00",request:"competing-visit"});
+  assert.equal((await answer(latest,"accept")).status,409);
+  const alternative=(id,token)=>call("proposals/"+id+"/alternative","PUT",token,{date:move.date,time:"14:00"});
+  assert.equal((await alternative(latest,stranger)).status,404);
+  assert.equal((await alternative(replaced,patient)).status,409);
+  assert.equal((await alternative(latest,patient)).status,409);
+  assert.equal((await current()).proposal.id,latest);
+  assert.equal((await current()).time,body.time);
+  assert.equal((await current()).date,body.date);
+  assert.equal((await call("proposals/"+latest+"/alternative","PUT",patient,{date:move.date,time:"15:30"})).status,200);
+  assert.equal((await current()).status,"pending");
+  const accepted=await offer(move);
+  assert.equal((await answer(accepted,"accept")).status,200);
+  assert.equal((await answer(accepted,"accept")).status,409);
+  assert.equal((await current()).time,move.time);
+  assert.equal((await current()).status,"confirmed");
+  const automatic=await inboxFor(patient);
+  assert.equal(automatic.kind,"confirmed");
+  await call("appointment-notices/"+automatic.id,"DELETE",patient);
+  const interval={date:move.date,startTime:move.time,endTime:"14:00",request:"clinic-busy",reason:"Nội bộ"};
+  const impact=await (await call("assistant/busy/preview"+q,"POST",assistant,interval)).json();
+  assert.equal(impact.urgent,true);
+  assert.equal((await call("assistant/busy"+q,"PUT",assistant,{...interval,version:impact.version,confirmUrgent:true})).status,200);
+  const handled=await (await call("assistant/schedule"+q,"GET",assistant)).json();
+  assert.equal(handled.visits.find(v=>v.id===visit.id).affected,true);
+  assert.equal((await current()).status,"confirmed");
+  assert.equal((await call(appointmentPath+"/start","PUT",other)).status,404);
+  assert.equal((await call(appointmentPath+"/result","PUT",doctor,result)).status,409);
+  assert.equal((await call(appointmentPath+"/start","PUT",doctor)).status,200);
+  assert.equal((await change("absent")).status,409);
+  assert.equal((await change("propose",move)).status,409);
+  assert.equal((await call(appointmentPath+"/start","PUT",doctor)).status,200);
+  assert.equal((await current()).status,"in_progress");
+  const fresh=await (await call("appointments","POST",patient,{...body,request:"cancel-race"})).json();
+  const second=fresh.find(v=>v.request==="cancel-race");
+  const proposed=await (await schedule("appointments/"+second.id+"/propose",{...move,time:"15:00",previousProposalId:null})).json();
+  const race=proposed.visits.find(v=>v.id===second.id).proposal;
+  const [cancel,accept]=await Promise.all([call("appointments/"+second.id,"DELETE",patient),answer(race.id,"accept")]);
+  assert.deepEqual([cancel.status,accept.status].sort(),[200,409]);
+  if(accept.status===200){
+    const notification=await inboxFor(patient);
+    assert.equal(notification.kind,"confirmed");
+    await call("appointment-notices/"+notification.id,"DELETE",patient);
   }
-  const [confirmed] = await (await call("appointments", "GET", patient)).json();
-  assert.equal(confirmed.status, "confirmed");
-  assert.equal(confirmed.canChat,1);
-  assert.equal((await call(appointmentPath+"/decline","PUT",doctor,move)).status,409);
-  const decline = {previousDate:moved.date,previousTime:moved.time};
-  assert.equal((await call(appointmentPath+"/decline","PUT",doctor,decline)).status,409);
-  assert.equal((await call(appointmentPath+"/reschedule","PUT",doctor,{...decline,date:body.date,time:body.time})).status,409);
-  const pending = await (await call("appointments","POST",patient,{...body,request:"another-visit"})).json();
-  const second = pending.find(v=>v.id!==visit.id);
-  assert.equal((await call("doctor/appointments/"+second.id+"/decline","PUT",doctor,{previousDate:second.date,previousTime:second.time})).status,200);
-  assert.equal((await call("appointments/" + second.id, "DELETE", patient)).status, 404);
-  const visits = await (await call("appointments","GET",patient)).json();
-  assert.equal(visits.find(v=>v.id===second.id).status,"declined");
-  assert.deepEqual(visits.find(v=>v.id===visit.id), confirmed);
-  const available = await (await call("slots?doctor="+body.doctor+"&date="+moved.date,"GET",patient)).json();
-  assert.equal(available.find(h=>h.time===moved.time).available,false);
-  assert.equal((await call("doctor/appointments/"+second.id+"/confirm", "PUT", doctor)).status, 409);
+  assert.equal((await schedule("appointments/"+second.id+"/confirm")).status,accept.status===200?200:409);
+  const oldFixture=new DatabaseSync(filename);
+  oldFixture.prepare("INSERT INTO appointments SELECT ?,owner,doctor,?,time,member,?,? FROM appointments WHERE id=?").run("missed",dateKey(-1),"confirmed","missed",visit.id);
+  oldFixture.close();
+  assert.equal((await schedule("appointments/missed/absent")).status,200);
+  assert.equal((await call("doctor/appointments/missed/start","PUT",doctor)).status,409);
+  const elsewhere=await (await call("appointments","POST",patient,{...body,doctor:"anh",time:"10:30",request:"outside-doctor"})).json();
+  const outside=elsewhere.find(v=>v.request==="outside-doctor");
+  assert.equal((await schedule("appointments/"+outside.id+"/confirm",{doctor:"chau"})).status,404);
+  assert.equal((await call("appointments/"+outside.id,"DELETE",patient)).status,200);
+  const declineList=await (await call("appointments","POST",patient,{...body,time:"10:00",request:"decline-case"})).json();
+  const declined=declineList.find(v=>v.request==="decline-case");
+  assert.equal((await schedule("appointments/"+declined.id+"/decline",{reason:"Phòng khám tạm nghỉ."})).status,200);
+  const denied=await (await call("appointment-notices","GET",patient)).json();
+  assert.equal(denied.kind,"declined");
+  assert.equal(denied.reason,"Phòng khám tạm nghỉ.");
+  await call("appointment-notices/"+denied.id,"DELETE",patient);
+  assert.equal((await schedule("appointments/"+declined.id+"/confirm")).status,409);
+  const final=await (await call("appointments","GET",patient)).json();
+  assert.equal(final.find(v=>v.id===second.id).proposal,null);
   await t.test("finishing a visit delivers one private completion notice", async (t) => {
-    const fixture = new DatabaseSync(filename);
-    const owner = fixture.prepare("SELECT owner FROM appointments WHERE id=?").get(visit.id).owner;
-    fixture.prepare("INSERT INTO appointments VALUES(?,?,?,?,?,?,'confirmed',?)")
-      .run("finished-test",owner,body.doctor,dateKey(-1),"09:00","self","past-visit");
-    fixture.close();
-    const resultPath = "doctor/appointments/finished-test/result";
+
+    const resultPath = appointmentPath+"/result";
     const result = {summary:"Đã hoàn tất buổi khám.", prescription:"Nội dung đơn giả để kiểm thử."};
-    const reviewPath="appointments/finished-test/review";
+    const reviewPath="appointments/"+visit.id+"/review";
     const feedback={stars:4,comment:"Bác sĩ giải thích rõ."};
     assert.equal((await call(reviewPath,"PUT",patient,feedback)).status,409);
     assert.equal((await call(resultPath,"PUT",other,result)).status,404);
+    const storage=new DatabaseSync(filename);
+    try{
+      storage.exec("CREATE TRIGGER simulated_save_failure BEFORE INSERT ON visit_results BEGIN SELECT RAISE(ABORT,\'test\'); END");
+      assert.equal((await call(resultPath,"PUT",doctor,result)).status,500);
+      assert.equal((await current()).status,"in_progress");
+      storage.exec("DROP TRIGGER simulated_save_failure");
+    }finally{storage.close()}
     const inbox = "appointment-notices";
     assert.equal(await (await call(inbox,"GET",patient)).json(),null);
     assert.equal((await call(resultPath,"PUT",doctor,result)).status,200);
@@ -147,7 +277,7 @@ test("only the assigned doctor can confirm a pending appointment", async (t) => 
     const stranger = (await (await call("auth/login","POST","",{email:"other@example.test",password:"other-test123"})).json()).token;
     await t.test("the saved visit retains its result and prescription after a conflicting retry", async () => {
       assert.equal((await call(resultPath, "PUT", doctor, {...result, summary:"Bản khác"})).status, 409);
-      assert.deepEqual(await (await call("appointments/finished-test/result","GET",patient)).json(), result);
+      assert.deepEqual(await (await call("appointments/"+visit.id+"/result","GET",patient)).json(), result);
     });
     await t.test("only the patient can rate a completed visit, once", async () => {
       assert.equal((await call(reviewPath,"PUT",stranger,feedback)).status,404);
@@ -156,11 +286,11 @@ test("only the assigned doctor can confirm a pending appointment", async (t) => 
       for (let i=0;i<2;i++) {
         const saved = await call(reviewPath,"PUT",patient,feedback);
         assert.equal(saved.status,200);
-        assert.equal((await saved.json()).find(a=>a.id==="finished-test").stars,4);
+        assert.equal((await saved.json()).find(a=>a.id===visit.id).stars,4);
       }
       assert.equal((await call(reviewPath,"PUT",patient,{stars:5})).status,409);
       const list=await (await call("doctor/appointments","GET",doctor)).json();
-      assert.equal(list.find(a=>a.id==="finished-test").comment,feedback.comment);
+      assert.equal(list.find(a=>a.id===visit.id).comment,feedback.comment);
       assert.deepEqual(await (await call("doctor-ratings","GET",patient)).json(),[{id:body.doctor,count:1,total:4}]);
     });
     assert.equal(await (await call(inbox+"/"+notice.id,"DELETE",stranger)).json(),null);
@@ -171,7 +301,7 @@ test("only the assigned doctor can confirm a pending appointment", async (t) => 
   });
   await t.test("appointment chat is private, ordered and safe to retry", async (t) => {
     const all = await (await call("appointments","GET",patient)).json();
-    assert.equal(all.find(v=>v.id==="finished-test").canChat,1);
+    assert.equal(all.find(v=>v.id===visit.id).canChat,1);
     assert.equal(all.find(v=>v.id===visit.id).canChat,1);
     for (const [member,doctorId] of [["mother",body.doctor],["self",profiles[1].doctor]]) {
       const booking = {...body,member,doctor:doctorId,date:dateKey(3),request:"isolated-"+member};
@@ -196,7 +326,11 @@ test("only the assigned doctor can confirm a pending appointment", async (t) => 
       assert.equal((await call(chat,"GET",outsider)).status,404);
       assert.equal((await call(chat,"POST",outsider,first)).status,404);
     }
+    const inbox=async token=>(await call("chat/inbox","GET",token)).json();
+    assert.deepEqual(await inbox(doctor),[]);
     const sent = await (await call(chat,"POST",patient,first)).json();
+    assert.deepEqual((await inbox(doctor)).map(row=>[row.threadId,row.unread]),[[visit.id,1]]);
+    assert.deepEqual(await inbox(other),[]);
     const unread = async token => (await call("chat/unread","GET",token)).json();
     assert.deepEqual(await unread(patient),[]);
     assert.deepEqual(await unread(doctor),[visit.id]);
@@ -217,13 +351,17 @@ test("only the assigned doctor can confirm a pending appointment", async (t) => 
     assert.deepEqual(await unread(doctor),[visit.id]);
     assert.equal((await call(chat+"?readThrough="+sent.id,"PUT",doctor)).status,200);
     assert.deepEqual(await unread(doctor),[]);
+    assert.deepEqual((await inbox(doctor)).map(row=>[row.threadId,row.unread]),[[visit.id,0]]);
     assert.equal(response.sender,"doctor");
     assert.deepEqual((await (await call(chat+"?after="+sent.id,"GET",patient)).json()).messages,[response]);
     assert.deepEqual((await (await call(chat+"?before="+response.id,"GET",patient)).json()).messages,[sent]);
     await t.test("later appointments reuse the conversation and retain older messages and read markers", async () => {
-      const previous = all.find(v=>v.id==="finished-test");
+      const previous = all.find(v=>v.id===visit.id);
       assert.equal(previous.threadId,all.find(v=>v.id===visit.id).threadId);
-      const otherVisitChat = "appointments/"+previous.id+"/messages";
+      const fixtureVisit=new DatabaseSync(filename);
+      fixtureVisit.prepare("INSERT INTO appointments SELECT ?,owner,doctor,date,time,member,?,? FROM appointments WHERE id=?").run("legacy-thread","cancelled","legacy-thread",visit.id);
+      fixtureVisit.close();
+      const otherVisitChat = "appointments/legacy-thread/messages";
       assert.deepEqual(await (await call(otherVisitChat,"POST",patient,first)).json(),sent);
       const fixture = new DatabaseSync(filename);
       fixture.prepare("INSERT INTO chat_messages(appointment,sender,request,text,createdAt) VALUES(?,?,?,?,?)")
@@ -257,4 +395,32 @@ test("only the assigned doctor can confirm a pending appointment", async (t) => 
       assert.equal((await call(chat,"POST",patient,{request:"bad-photo",image:"data:image/png;base64,YWJj"})).status,400);
     });
   });
+  await t.test("structured prescription is authorized, validated, atomic and retryable", async () => {
+    const storage=new DatabaseSync(filename);
+    const id="structured-rx";
+    const path="doctor/appointments/"+id+"/exam-result";
+    const line={id:"paracetamol-500",quantity:2,dose:1,frequency:2,note:""};
+    const payload={summary:"Kết quả thử nghiệm",items:[line]};
+    const save=(token,body)=>call(path,"PUT",token,body);
+    try {
+      storage.prepare("INSERT INTO appointments SELECT ?,owner,doctor,?,time,member,'in_progress',? FROM appointments WHERE id=?").run(id,"2020-01-02",id,visit.id);
+      assert.equal((await save(assistant,payload)).status,403);
+      assert.equal((await save(other,payload)).status,404);
+      for(const items of [[line,line],[{...line,id:"unknown"}],[{...line,quantity:0}],[{...line,dose:0}]]){
+        assert.equal((await save(doctor,{...payload,items})).status,400);
+      }
+      storage.exec("CREATE TRIGGER fail_rx BEFORE INSERT ON prescription_details BEGIN SELECT RAISE(ABORT,'test'); END");
+      assert.equal((await save(doctor,payload)).status,500);
+      assert.equal(storage.prepare("SELECT status FROM appointments WHERE id=?").get(id).status,"in_progress");
+      assert.equal(storage.prepare("SELECT 1 FROM visit_results WHERE appointment=?").get(id),undefined);
+      storage.exec("DROP TRIGGER fail_rx");
+      for(let i=0;i<2;i++)assert.equal((await save(doctor,payload)).status,200);
+      assert.equal((await save(doctor,{...payload,items:[]})).status,409);
+      const result=await (await call("appointments/"+id+"/result","GET",patient)).json();
+      assert.equal(result.items[0].name,"Paracetamol");
+      assert.equal(result.items[0].quantity,2);
+      assert.match(result.prescription,/500 mg/);
+    } finally {storage.close()}
+  });
+
 });

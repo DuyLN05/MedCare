@@ -6,6 +6,7 @@ import { ident } from "./model";
 
 export type Session = {
   kind: "account" | "device";
+  assistant?:boolean;
   doctorId?:string|null;
   id: string;
   name: string;
@@ -51,18 +52,17 @@ export class ApiFailure extends Error {
     super(message);
   }
 }
+export function apiOrigin() {
+  const host = Constants.expoConfig?.hostUri;
+  return Platform.OS === "web" ? "" : Constants.expoConfig?.extra?.demoApiOrigin || process.env.EXPO_PUBLIC_API_URL || (host ? "http://" + host : undefined);
+}
 export async function request<T>(
   path: string,
   method: string,
   data?: unknown,
   token?: string,
 ): Promise<T> {
-  const host = Constants.expoConfig?.hostUri;
-  const base =
-    Platform.OS === "web"
-      ? ""
-      : process.env.EXPO_PUBLIC_API_URL ||
-        (host ? "http://" + host : undefined);
+  const base = apiOrigin();
   if (base === undefined)
     throw new Error("Bản cài đặt này chưa cấu hình máy chủ.");
   const controller = new AbortController(),

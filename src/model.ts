@@ -2,7 +2,7 @@ import catalog from "../shared/catalog.json";
 import { getRandomValues } from "expo-crypto";
 
 export const hospitalName = "Bệnh viện Bình Dương chi nhánh Cà Mau";
-export const doctors = catalog.map(doctor => ({ ...doctor, clinic: hospitalName, bio:"", version:0 }));
+export const doctors = catalog.map(doctor => ({ ...doctor, clinic: hospitalName, bio:"", version:0, imageUrl:"" }));
 export type Doctor = (typeof doctors)[number];
 export type Page =
   "home" | "doctors" | "appointments" | "records" | "family" | "favorites";
@@ -13,6 +13,11 @@ export type Member = {
   year: string;
 };
 export type Appointment = {
+  payment?:{simulated?:boolean;ref:string;amount:number;state:string;expires:number;eligible:boolean}|null;
+  affected?:boolean;
+  urgent?:boolean;
+  declineReason?:string;
+  proposal?: {id:number;date:string;time:string;reason:string} | null;
   request?: string;
   canChat?: 0 | 1;
   threadId?: string;
@@ -24,12 +29,13 @@ export type Appointment = {
   date: string;
   time: string;
   member: string;
-  status: "pending" | "confirmed" | "cancelled" | "completed" | "declined";
+  status: "awaiting_payment" | "pending" | "confirmed" | "cancelled" | "completed" | "declined" | "in_progress" | "absent";
   patientName?:string;
 };
 export type DoctorVisit=Pick<Appointment,"id"|"doctor"|"date"|"time"|"status"|"canChat"|"threadId"|"stars"|"comment"|"note">&{patientName:string;doctorNote?:string|null};
-export type WorkingHour={time:string;state:"open"|"closed"|"booked";past:boolean};
-export type VisitResult={summary:string;prescription:string};
+export type WorkingHour={time:string;busy?:boolean;state:"open"|"closed"|"booked";past:boolean};
+export type PrescriptionLine={id:string;name:string;strength:string;unit:string;quantity:number;dose:number;frequency:number;note:string};
+export type VisitResult={summary:string;prescription:string;items?:PrescriptionLine[]};
 export type Slot = { time: string; available: boolean };
 export type RecordKind = "Đơn thuốc" | "Xét nghiệm" | "Bệnh án";
 export type HealthRecord = {
@@ -77,16 +83,22 @@ export function dayLong(date: string) {
 }
 export function isUpcoming(a: Pick<Appointment, "status" | "date" | "time">) {
   return (
-    (a.status === "confirmed" || a.status === "pending") &&
+    (a.status === "awaiting_payment" || a.status === "confirmed" || a.status === "pending") &&
     Date.parse(a.date + "T" + a.time + ":00+07:00") > Date.now()
   );
 }
-export function appointmentLabel(a: Pick<Appointment, "status" | "date" | "time">) {
+export const paymentLabels:Record<string,string>={processing:"Đang chờ thanh toán",paid:"Thanh toán thành công",failed:"Thanh toán thất bại",expired:"Hết hạn thanh toán",cancelled:"Đã hủy thanh toán",refund_pending:"Đang hoàn tiền",refunded:"Đã hoàn tiền"};
+export const money=(amount:number)=>amount.toLocaleString("vi-VN")+" ₫";
+export function appointmentLabel(a: Pick<Appointment, "status" | "date" | "time" | "proposal">) {
+  if (a.proposal) return "Chờ phản hồi";
+  if (a.status === "awaiting_payment") return "Chờ thanh toán";
   if (a.status === "completed") return "Đã khám";
-  if (a.status === "declined") return "Bác sĩ đã từ chối";
+  if (a.status === "in_progress") return "Đang khám";
+  if (a.status === "absent") return "Vắng mặt";
+  if (a.status === "declined") return "Đã từ chối";
   if (a.status === "cancelled") return "Đã hủy";
-  if (a.status === "pending") return isUpcoming(a) ? "Chờ bác sĩ xác nhận" : "Quá giờ chưa xác nhận";
-  return isUpcoming(a) ? "Đã xác nhận" : "Đã qua";
+  if (a.status === "pending") return isUpcoming(a) ? "Chờ xác nhận" : "Quá giờ chưa xác nhận";
+  return "Đã xác nhận";
 }
 export function ident(bytes = 12) {
   return Array.from(getRandomValues(new Uint8Array(bytes)), (b) =>
