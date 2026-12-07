@@ -108,3 +108,24 @@ dialog .actions{position:sticky;bottom:-22px;background:white;padding:12px 0 4px
 .rule-panel .primary{width:100%}
 @media(max-width:860px){.staff-layout{grid-template-columns:1fr}.rule-panel{position:static}}
 @media(max-width:600px){.coverage-stats{gap:6px}.coverage-stats>div{flex-direction:column-reverse;align-items:flex-start;padding:12px 10px}.coverage-stats span{font-size:.8rem}.coverage-stats strong{font-size:1.6rem}.coverage-row{padding:6px 8px}.date-control{width:100%}}
+
+.finance-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.finance-layout .staff-panel{margin:0}
+.revenue-card{padding:22px 24px;background:#164b48;color:white;border-radius:18px}
+.revenue-card h2{font-size:1rem;color:#d0e9e5;margin:0 0 8px}
+.revenue-card strong{font-size:clamp(1.8rem,3vw,2.6rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.finance-title,.finance-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+.finance-title{justify-content:space-between}.finance-title h2{margin:0}
+#transactionCount,.finance-ref,.finance-event span{color:#516a70;font-size:.88rem}
+#transactions,#ledger{margin-top:14px}
+.finance-row,.finance-event{padding:16px 0;border-top:1px solid #dce8e4;display:grid;gap:8px}
+.finance-row:last-child,.finance-event:last-child{padding-bottom:0}
+.finance-row p{margin:0}.finance-row button{justify-self:start}
+.finance-amount{color:#174f49;font-variant-numeric:tabular-nums}
+.finance-meta{font-size:.9rem;color:#455e64}
+.finance-channel,.finance-state{padding:3px 9px;border-radius:7px;font-weight:650;font-size:.82rem;background:#edf1f6;color:#405667}
+.finance-state.paid,.finance-state.refunded{background:#e0f3e9;color:#175a44}
+.finance-state.processing,.finance-state.refund_pending{background:#fff1d9;color:#785009}
+.finance-state.failed,.finance-state.refund_reconcile{background:#fbe7e4;color:#96372e}
+.finance-ref,.finance-event{overflow-wrap:anywhere}.finance-ledger summary{cursor:pointer;font-weight:700}
+@media(max-width:580px){.finance-layout{gap:14px}.finance-meta{gap:6px 9px}}

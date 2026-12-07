@@ -2,7 +2,7 @@ const test=require("node:test"),assert=require("node:assert/strict");
 const {chromium}=require(process.env.MEDCARE_PLAYWRIGHT || "playwright");
 const {spawn}=require("node:child_process"),{once}=require("node:events"),{mkdtempSync,rmSync}=require("node:fs");
 const {join}=require("node:path"),{tmpdir}=require("node:os"),{randomBytes,scryptSync}=require("node:crypto");
-test("administrator prices a visit; patient sees fee, hold, sandbox checkout and history",async t=>{
+test("patient checkout and admin transaction history with an existing fee",async t=>{
   const dir=mkdtempSync(join(tmpdir(),"medcare-pay-web-")),salt=randomBytes(16).toString("hex"),password=randomBytes(16).toString("hex");
   require("./test-work-hours.cjs").fileFixture(join(dir,"booking.sqlite"));
   const now="2026-12-07T07:00:00+07:00",email="admin@example.test";
@@ -14,8 +14,11 @@ test("administrator prices a visit; patient sees fee, hold, sandbox checkout and
   const browser=await chromium.launch({executablePath:process.env.MEDCARE_BROWSER||undefined});t.after(()=>browser.close());
   const admin=await browser.newPage();await admin.goto(url+"/admin");
   await admin.locator("#email").fill(email);await admin.locator("#password").fill(password);await admin.locator("#login button").click();
-  await admin.locator("#financeTab").click();await admin.locator("#feeDoctor").selectOption("chau");await admin.locator("#feeAmount").fill("150000");
-  await admin.getByRole("button",{name:"Lưu phí khám"}).click();await admin.getByText("Đã lưu phí khám.").waitFor();
+  const fixture=new (require("node:sqlite").DatabaseSync)(join(dir,"booking.sqlite"));
+  try{fixture.prepare("INSERT OR REPLACE INTO visit_fees(doctor,amount) VALUES(?,?)").run("chau",150000)}finally{fixture.close()}
+  await admin.locator("#financeTab").click();
+  await admin.getByRole("heading",{name:"Danh sách giao dịch"}).waitFor();
+  assert.equal(await admin.getByRole("heading",{name:"Giá khám theo bác sĩ"}).count(),0);
   const patient=await browser.newPage({viewport:{width:390,height:844}});
   await patient.clock.setFixedTime(new Date(now));await patient.goto(url);
   const btn=name=>patient.getByRole("button",{name,exact:true}).last();

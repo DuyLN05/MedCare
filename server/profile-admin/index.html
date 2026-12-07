@@ -7,8 +7,12 @@
 <section hidden id="workspace">
 <nav class="switcher" aria-label="Quản lý phòng khám"><button id="doctorsTab" aria-controls="directory" aria-pressed="true">Hồ sơ bác sĩ</button><button id="staffTab" aria-controls="staffArea" aria-pressed="false">Định mức nhân lực</button><button id="financeTab" aria-controls="financeArea" aria-pressed="false">Thanh toán</button></nav>
 <section hidden id="financeArea"><div class="heading"><h1>Thanh toán</h1><button id="reloadFinance">Làm mới</button></div>
-<div class="staff-panel"><h2>Giá khám theo bác sĩ</h2><form id="feeForm"><div class="pair"><label>Bác sĩ<select id="feeDoctor"></select></label><label>Phí khám (đồng)<input id="feeAmount" type="number" min="0" max="999999999" required></label></div><button class="primary">Lưu phí khám</button></form></div>
-<div class="staff-panel"><h2 id="netRevenue">Thực thu</h2><div id="transactions"></div></div><details class="staff-panel"><summary>Nhật ký giao dịch</summary><div id="ledger"></div></details><p role="status" id="financeMessage"></p></section>
+<div class="finance-layout">
+  <div class="revenue-card"><h2>Thực thu</h2><strong id="netRevenue">—</strong></div>
+
+  <section class="staff-panel"><div class="finance-title"><h2>Danh sách giao dịch</h2><span id="transactionCount"></span></div><div id="transactions"></div></section>
+  <details class="staff-panel finance-ledger"><summary>Nhật ký giao dịch</summary><div id="ledger"></div></details>
+</div><p role="status" id="financeMessage"></p></section>
 <section id="directory"><div class="heading"><h1>Danh sách bác sĩ</h1><button class="primary" id="add">＋ Thêm bác sĩ</button></div>
 <div class="directory-panel"><div class="filters"><label>Tìm bác sĩ<input type="search" id="search" placeholder="Nhập tên hoặc chuyên khoa"></label><label>Chuyên khoa<select id="specialtyFilter"></select></label></div>
 <p id="count" aria-live="polite"></p><div class="list-head" aria-hidden="true"><span>Bác sĩ</span><span>Chuyên khoa</span><span>Kinh nghiệm</span><span>Thao tác</span></div><div id="cards"></div><div class="pager" id="pager" hidden><button id="prev">Trang trước</button><span id="pageInfo" aria-live="polite"></span><button id="next">Trang sau</button></div></div></section>

@@ -237,13 +237,16 @@ async function loadFinance(){
     const data=await api("payments");
     if(session!==token)return;
     const names=new Map(profiles.map(p=>[p.id,p.name]));
-    const chooser=el("feeDoctor"),previous=chooser.value;
-    chooser.replaceChildren(...profiles.map(p=>new Option(p.name,p.id)));
-    if(names.has(previous))chooser.value=previous;
-    chooser.onchange=()=>{el("feeAmount").value=data.fees.find(f=>f.doctor===chooser.value)?.amount??0};chooser.onchange();
-    el("netRevenue").textContent="Thực thu · "+dong(data.net);
+    el("netRevenue").textContent=dong(data.net);
+    el("transactionCount").textContent=data.rows.length+" giao dịch";
     el("transactions").replaceChildren(...data.rows.map(p=>{
-      const line=node("div","","coverage-group");line.append(node("strong",names.get(p.doctor)||p.doctor),node("p",p.date+" · "+p.time+" · "+dong(p.amount)),node("p",(p.ref.startsWith("demo-")?"Mô phỏng · ":"VNPay · ")+paymentStatus[p.state]+" · "+p.ref));
+      const line=node("article","","finance-row");
+      const top=node("div","","finance-title"),meta=node("div","","finance-meta");
+      top.append(node("strong",names.get(p.doctor)||p.doctor),node("strong",dong(p.amount),"finance-amount"));
+      meta.append(node("span",p.time+" · "+p.date.split("-").reverse().join("/")),
+        node("span",p.ref.startsWith("demo-")?"Mô phỏng":"VNPay","finance-channel"),
+        node("span",paymentStatus[p.state]||p.state,"finance-state "+p.state));
+      line.append(top,meta,node("small","Mã giao dịch · "+p.ref,"finance-ref"));
       if(p.appointmentStatus==="pending")line.append(node("p","Lịch hẹn chờ trợ lý xác nhận"));
       if(p.state==="refund_pending"){
         if(p.refundRequest){
@@ -264,7 +267,12 @@ async function loadFinance(){
       }return line;
     }));
     if(!data.rows.length)el("transactions").textContent="Chưa có giao dịch.";
-    el("ledger").replaceChildren(...data.events.map(e=>node("p",new Date(e.created).toLocaleString("vi-VN")+" · "+(paymentStatus[e.event]||e.event)+" · "+e.actor+" · "+e.ref)));
+    el("ledger").replaceChildren(...data.events.map(e=>{
+      const entry=node("div","","finance-event");
+      entry.append(node("strong",paymentStatus[e.event]||e.event),node("span",new Date(e.created).toLocaleString("vi-VN")+" · "+e.actor),node("small",e.ref,"finance-ref"));
+      return entry;
+    }));
+    if(!data.events.length)el("ledger").textContent="Chưa có hoạt động giao dịch.";
   }catch(e){el("financeMessage").textContent=e.message}
 }
 el("financeTab").onclick=()=>{
@@ -272,6 +280,3 @@ el("financeTab").onclick=()=>{
   el("financeArea").hidden=false;el("financeTab").setAttribute("aria-pressed","true");loadFinance();
 };
 el("reloadFinance").onclick=loadFinance;
-el("feeForm").onsubmit=async e=>{
-  e.preventDefault();try{await api("payments/fee","PUT",{doctor:el("feeDoctor").value,amount:Number(el("feeAmount").value)});await loadFinance();el("financeMessage").textContent="Đã lưu phí khám."}catch(err){el("financeMessage").textContent=err.message}
-};
