@@ -189,6 +189,26 @@ test("Patient booking retry, family records, offline unlock and account switch",
   assert.equal(new Set(labels).size, 2);
   await unnamed.first().click();
   await doctor.getByText(labels[0].split(", ")[1],{exact:true}).waitFor();
+  const [chatChooser] = await Promise.all([
+    doctor.waitForEvent("filechooser"),
+    doctorClick("Chọn ảnh để gửi")
+  ]);
+  await chatChooser.setFiles("assets/icon.png");
+  await doctorClick("Gửi tin nhắn");
+  const composer = doctor.getByLabel("Nội dung tin nhắn",{exact:true});
+  await composer.fill("Bản nháp kiểm tra");
+  await doctor.setViewportSize({width:390,height:440});
+  for (const control of [composer,doctor.getByRole("button",{name:"Gửi tin nhắn",exact:true})]) {
+    const box = await control.boundingBox();
+    assert.ok(box && box.y >= 0 && box.y+box.height <= 441);
+  }
+  await doctorClick("Xem ảnh");
+  await doctor.getByLabel("Ảnh tin nhắn phóng to",{exact:true}).waitFor();
+  await doctorClick("Đóng ảnh");
+  await doctorClick("Phóng to ảnh trong tin nhắn");
+  await doctor.keyboard.press("Escape");
+  assert.equal(await composer.inputValue(),"Bản nháp kiểm tra");
+  await doctor.setViewportSize({width:390,height:844});
   await doctorClick("Quay lại");
   await doctorClick("Đóng");
   await doctorClick("Khung giờ");

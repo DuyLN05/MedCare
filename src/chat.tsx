@@ -1,6 +1,6 @@
 import {useDirectory} from "./directory";
-import {useEffect, useMemo, useRef, useState} from "react";
-import {ActivityIndicator, AppState, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, useWindowDimensions, View} from "react-native";
+import {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {ActivityIndicator, AppState, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, useWindowDimensions, View} from "react-native";
 import * as Picker from "expo-image-picker";
 import {removePickerCopy} from "./photo";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
@@ -96,7 +96,7 @@ export function FloatingChat({visits,role}:{visits:ChatVisit[];role:Role}) {
   </>;
 }
 
-function ChatPhoto({path}:{path:string}) {
+function ChatPhoto({path,open}:{path:string;open:(uri:string)=>void}) {
   const api = useApi();
   const [uri,setUri] = useState("");
   const [loading,setLoading] = useState(false);
@@ -104,11 +104,17 @@ function ChatPhoto({path}:{path:string}) {
   async function load() {
     setLoading(true);
     setError("");
-    try { setUri((await api<{image:string}>(path)).image); }
+    try {
+      const photo = (await api<{image:string}>(path)).image;
+      setUri(photo);
+      open(photo);
+    }
     catch (e) { setError((e as Error).message); }
     finally { setLoading(false); }
   }
-  return uri ? <Image accessibilityLabel="Ảnh trong tin nhắn" source={{uri}} resizeMode="contain" style={{width:200,height:200}}/> :
+  return uri ? <Tap label="Phóng to ảnh trong tin nhắn" onPress={()=>open(uri)}>
+    <Image accessibilityLabel="Ảnh trong tin nhắn" source={{uri}} resizeMode="contain" style={{width:200,height:200}}/>
+  </Tap> :
     <View><Button label={loading?"Đang tải ảnh…":"Xem ảnh"} disabled={loading} onPress={load}/><Problem message={error}/></View>;
 }
 
@@ -118,12 +124,25 @@ export function AppointmentChat({id, role, recipient, detail, close}: {
   const api = useApi(), path = "appointments/"+id+"/messages";
   const {width,height} = useWindowDimensions(), compact = width < 600;
   const insets = useSafeAreaInsets(), {large} = useReading();
+  const [photo,setPhoto] = useState<string | null>(null);
+  const openPhoto = useCallback((uri:string)=>{
+    Keyboard.dismiss();
+    setPhoto(uri);
+  },[]);
+  const [webViewport,setWebViewport] = useState<{height:number;top:number} | null>(null);
   useEffect(()=>{
     if (Platform.OS !== "web") return;
-    const escape = (e:KeyboardEvent) => {if(e.key==="Escape") close();};
-    document.addEventListener("keydown",escape);
-    return ()=>document.removeEventListener("keydown",escape);
-  },[close]);
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const resize = ()=>setWebViewport({height:viewport.height,top:viewport.offsetTop});
+    resize();
+    viewport.addEventListener("resize",resize);
+    viewport.addEventListener("scroll",resize);
+    return ()=>{
+      viewport.removeEventListener("resize",resize);
+      viewport.removeEventListener("scroll",resize);
+    };
+  },[]);
   const [messages,setMessages] = useState<Message[]>([]);
   const [draft,setDraft] = useState(""), [sending,setSending] = useState(false);
   const [image,setImage] = useState<string | null>(null), [picking,setPicking] = useState(false);
@@ -219,17 +238,19 @@ export function AppointmentChat({id, role, recipient, detail, close}: {
           {showDate && <T size={12} color={C.muted} style={{textAlign:"center"}}>{date.toLocaleDateString("vi-VN")}</T>}
           <View style={{alignSelf:mine?"flex-end":"flex-start",maxWidth:"84%",borderRadius:18,
             borderBottomLeftRadius:mine?18:4,borderBottomRightRadius:mine?4:18,paddingHorizontal:13,paddingVertical:8,gap:2,backgroundColor:mine?C.blue:"#E9EEF5"}}>
-            {!!m.hasImage && <ChatPhoto path={path+"?image="+m.id}/>}
+            {!!m.hasImage && <ChatPhoto path={path+"?image="+m.id} open={openPhoto}/>}
             {!!m.text && <T color={mine?"white":C.ink}>{m.text}</T>}
             <T size={11} color={mine?"#E0EBFF":C.muted} style={{alignSelf:"flex-end"}}>{date.toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"})}</T>
           </View>
         </View>;
-      }),[messages,role,path]);
+      }),[messages,role,path,openPhoto]);
   const canSend = ready && !sending && !picking && (!!draft.trim() || !!image);
-  return <Modal visible transparent animationType="fade" onRequestClose={close}>
-    <KeyboardAvoidingView behavior={Platform.OS==="ios"?"padding":undefined}
-      style={{flex:1,alignItems:"flex-end",justifyContent:"flex-end",padding:compact?0:16,backgroundColor:compact?"white":"#14284622"}}>
-    <View accessibilityViewIsModal style={{width:compact?"100%":400,height:compact?"100%":Math.min(580,height-32),
+  return <Modal visible transparent animationType="fade" onRequestClose={()=>photo ? setPhoto(null) : close()}>
+    <KeyboardAvoidingView behavior={Platform.OS==="ios"?"padding":Platform.OS==="android"?"height":undefined}
+      style={[{flex:1,alignItems:"flex-end",justifyContent:"flex-end",padding:compact?0:16,backgroundColor:compact?"white":"#14284622"},
+        webViewport && {flex:undefined,height:webViewport.height,marginTop:webViewport.top}]}>
+    <View accessibilityViewIsModal style={{display:photo?"none":"flex",width:compact?"100%":400,flex:compact?1:undefined,
+      height:compact?undefined:Math.min(580,height-32),maxHeight:"100%",minHeight:0,
       paddingTop:compact?insets.top:0,paddingBottom:compact?insets.bottom:0,backgroundColor:"white",
       borderRadius:compact?0:16,borderWidth:compact?0:1,borderColor:C.border,overflow:"hidden"}}>
     <View style={[row,{paddingHorizontal:8,paddingVertical:7,gap:8,borderBottomWidth:1,borderColor:C.border}]}>
@@ -268,6 +289,14 @@ export function AppointmentChat({id, role, recipient, detail, close}: {
         style={{width:48,height:48,borderRadius:24,alignItems:"center",backgroundColor:canSend?C.blue:C.border}}>
         {sending?<ActivityIndicator color={C.blue}/>:<Send size={21} color={canSend?"white":C.muted}/>}
       </Tap>
-    </View></View></KeyboardAvoidingView>
+    </View></View>
+    {photo && <View accessibilityViewIsModal style={{position:"absolute",top:0,right:0,bottom:0,left:0,
+      backgroundColor:"#10151D",paddingTop:insets.top,paddingBottom:insets.bottom}}>
+      <Tap label="Đóng ảnh" onPress={()=>setPhoto(null)} style={{alignSelf:"flex-end",alignItems:"center",margin:6,width:48,height:48}}>
+        <X color="white" size={26}/>
+      </Tap>
+      <Image accessibilityLabel="Ảnh tin nhắn phóng to" source={{uri:photo}} resizeMode="contain" style={{flex:1,width:"100%"}}/>
+    </View>}
+    </KeyboardAvoidingView>
   </Modal>;
 }

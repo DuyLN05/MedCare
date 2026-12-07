@@ -4,7 +4,9 @@
 
 ## Tải APK cho Android
 
-Bản Android hiện tại là [**MedCare 1.0.3**](https://github.com/DuyLN05/MedCare/releases/tag/android-v1.0.3).
+Bản Android [**MedCare 1.0.4**](https://github.com/DuyLN05/MedCare/releases/tag/android-v1.0.4) bổ sung xem ảnh chat toàn màn hình và điều chỉnh ô nhập khi mở bàn phím.
+
+Nếu đang dùng 1.0.3, hãy cài APK 1.0.4 và chọn **Cập nhật** để giữ dữ liệu trên điện thoại. Từ 1.0.4, ứng dụng kiểm tra bản cập nhật tương thích khi mở có mạng và có thể áp dụng ở lần mở tiếp theo.
 
 [**Tải MedCare.apk**](https://github.com/DuyLN05/MedCare/releases/latest/download/MedCare.apk) · [**Mở MedCare trên web**](https://medcare-api-production-35bb4122.up.railway.app/)
 
@@ -89,6 +91,8 @@ Trước khi tạo bản cài điện thoại, đặt `EXPO_PUBLIC_API_URL` tron
 Để bật đăng ký bằng số điện thoại trên bản triển khai, cập nhật API rồi phát hành bản ứng dụng có ô **Email hoặc số điện thoại**. Nếu nhập email hợp lệ nhưng gặp “Kiểm tra lại email và mật khẩu.”, hãy kiểm tra phiên bản ứng dụng và API đang kết nối. Bản ứng dụng trong repository gửi email qua trường `email` mà API cũ và mới đều hỗ trợ; số điện thoại dùng trường `identifier` của API mới.
 
 ## Kiểm tra mã nguồn
+
+Để phát hành bản sửa JavaScript hoặc tài nguyên cho Android đã bật cập nhật qua mạng, chạy `eas update --channel preview --environment preview --platform android --message "Mô tả thay đổi"`. Môi trường EAS `preview` cần đặt `EXPO_PUBLIC_API_URL` trỏ đến cùng API với APK. Với thay đổi native, tăng phiên bản ứng dụng và versionCode, rồi build APK mới.
 
 ```sh
 npm run typecheck

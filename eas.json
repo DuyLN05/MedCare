@@ -1,7 +1,10 @@
 {
+  "cli": { "appVersionSource": "local" },
   "build": {
     "preview": {
       "distribution": "internal",
+      "channel": "preview",
+      "environment": "preview",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://medcare-api-production-35bb4122.up.railway.app"
       },
