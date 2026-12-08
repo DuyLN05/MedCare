@@ -23,9 +23,9 @@ function payments(db,canBook){
     db.exec("BEGIN IMMEDIATE");
     try{const result=fn();db.exec("COMMIT");return result}catch(e){db.exec("ROLLBACK");throw e}
   }
-  function reserve(id,insured){
+  function reserve(id){
     const {amount,reviewHours}=deposit.policy();
-    db.prepare("INSERT INTO deposit_orders(appointment,amount,insured,reviewHours) VALUES(?,?,?,?)").run(id,amount,Number(insured),reviewHours);
+    db.prepare("INSERT INTO deposit_orders(appointment,amount,insured,reviewHours) VALUES(?,?,0,?)").run(id,amount,reviewHours);
   }
   function approve(v){
     if(!deposit.order(v.id) || current(v.id)?.state==="paid")return "confirmed";

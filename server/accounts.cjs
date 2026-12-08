@@ -18,10 +18,29 @@ function accounts(db, adminEmail, adminLogin) {
   );
   CREATE TABLE IF NOT EXISTS doctor_accounts (account TEXT PRIMARY KEY REFERENCES accounts(id), doctor TEXT NOT NULL UNIQUE);
   CREATE TABLE IF NOT EXISTS assistant_accounts(account TEXT PRIMARY KEY REFERENCES accounts(id));
-  CREATE TABLE IF NOT EXISTS assistant_assignments(account TEXT NOT NULL REFERENCES assistant_accounts(account),doctor TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(account,doctor));
   CREATE TABLE IF NOT EXISTS account_sessions (
     hash TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES accounts(id), expires INTEGER NOT NULL
   );`);
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name='assistant_specialties'").get()) {
+      db.exec("CREATE TABLE assistant_specialties(account TEXT NOT NULL REFERENCES assistant_accounts(account),specialty TEXT NOT NULL,PRIMARY KEY(account,specialty))");
+      if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='assistant_assignments'").get()) {
+        const specialties=new Map(require("../shared/catalog.json").map(d=>[d.id,d.specialty]));
+        if(db.prepare("SELECT 1 FROM sqlite_master WHERE name='directory_entries'").get()){
+          for(const d of db.prepare("SELECT doctor,specialty,deleted FROM directory_entries").all()){
+            if(d.deleted)specialties.delete(d.doctor);else specialties.set(d.doctor,d.specialty);
+          }
+        }
+        const grant=db.prepare("INSERT OR IGNORE INTO assistant_specialties VALUES(?,?)");
+        for(const a of db.prepare("SELECT account,doctor FROM assistant_assignments WHERE active=1").all()){
+          if(specialties.has(a.doctor))grant.run(a.account,specialties.get(a.doctor));
+        }
+      }
+      db.prepare("UPDATE accounts SET name=? WHERE email=? AND name=? AND id IN (SELECT account FROM assistant_accounts)").run("Trợ lý khoa Nội tổng quát","trolytoan@xample.test","Trợ lý Võ Khải Toàn");
+    }
+    db.exec("COMMIT");
+  } catch(e){db.exec("ROLLBACK");throw e}
   db.prepare(`UPDATE accounts SET email='hoanggia@example.test'
     WHERE email='minhchau@example.test'
     AND id=(SELECT account FROM doctor_accounts WHERE doctor='chau')

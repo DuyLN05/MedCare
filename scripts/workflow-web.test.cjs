@@ -31,7 +31,7 @@ test("patient request, assistant proposal, physician result and patient vault",{
   }
   const patient=await login("benhnhan@example.test","benhnhan123");
   await button(patient,"Bác sĩ").click();
-  await patient.getByLabel("Tìm bác sĩ",{exact:true}).fill("nguyen minh chau");
+  await patient.getByLabel("Tìm bác sĩ",{exact:true}).fill("nguyen hoang gia");
   await button(patient,"Đặt lịch").click();
   await patient.setViewportSize({width:1280,height:800});
   await button(patient,"Tuần sau").click();
@@ -64,17 +64,16 @@ test("patient request, assistant proposal, physician result and patient vault",{
     fixtureDb.prepare(`INSERT INTO appointments(id,owner,doctor,date,time,member,status,request)
       SELECT 'cancelled-calendar',owner,doctor,date,'10:00',member,'cancelled','cancelled-calendar'
       FROM appointments WHERE status='confirmed' AND doctor='chau' LIMIT 1`).run();
+    const period=fixtureDb.prepare("INSERT INTO busy_periods(doctor,date,startTime,endTime,reason,request) SELECT doctor,date,time,'08:30','','legacy-web' FROM appointments WHERE status='confirmed' AND doctor='chau' LIMIT 1").run();
+    fixtureDb.prepare("INSERT INTO busy_impacts SELECT ?,id,1 FROM appointments WHERE status='confirmed' AND doctor='chau' LIMIT 1").run(period.lastInsertRowid);
   } finally {fixtureDb.close();}
-  const doctor=await login("hoanggia@example.test","medcare-local-demo");
+  const doctor=await login("gia@xample.test","gia123");
   await button(doctor,"Lịch khám").waitFor();
   assert.equal(await button(doctor,"Báo bận").count(),0);
   await assistant.setViewportSize({width:360,height:780});
-  for(const label of ["Cỡ chữ","Chữ lớn","Xong","Giờ bác sĩ bận"])await button(assistant,label).click();
-  await button(assistant,"Xem tác động").click();
-  await assistant.getByText("0 lịch chờ · 1 lịch đã xác nhận",{exact:true}).waitFor();
+  for(const label of ["Cỡ chữ","Chữ lớn","Xong"])await button(assistant,label).click();
+  assert.equal(await button(assistant,"Giờ bác sĩ bận").count(),0);
   assert.ok(await assistant.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await button(assistant,"Ghi nhận giờ bận khẩn").click();
-  await assistant.getByText("Đã khóa khoảng bận.",{exact:true}).waitFor();
   await button(patient,"Làm mới lịch hẹn").click();
   if(await patient.getByText("Kết quả thanh toán mô phỏng",{exact:true}).isVisible())await button(patient,"Đã đọc").click();
   await patient.getByText("Lịch khám cần điều phối",{exact:true}).waitFor();
@@ -120,9 +119,6 @@ test("patient request, assistant proposal, physician result and patient vault",{
   await proposalPatient.getByText("Lịch hẹn đã được xác nhận",{exact:true}).waitFor();
   await button(proposalPatient,"Đã đọc").click();
   await proposalPatient.close();
-  await button(assistant,"Giờ bác sĩ bận").click();
-  await button(assistant,"Rút báo bận").click();
-  await assistant.getByText("Đã rút khoảng bận.",{exact:true}).waitFor();
   await button(assistant,"Hôm nay").click();
   const visitDetails=button(assistant,"Xem chi tiết lịch Bệnh nhân thử nghiệm");
   await visitDetails.click();
@@ -204,7 +200,7 @@ test("patient request, assistant proposal, physician result and patient vault",{
   await button(patient,"Làm mới lịch hẹn").click();
   await button(patient,"Đã đọc").click();
   await button(patient,"Đã khám").click();
-  await patient.getByRole("button",{name:/Nguyễn Minh Châu.*Bệnh nhân thử nghiệm/}).click();
+  await patient.getByRole("button",{name:/Nguyễn Hoàng Gia.*Bệnh nhân thử nghiệm/}).click();
   await button(patient,"Xem kết quả trong sổ y bạ").click();
   await patient.getByLabel("Mã PIN mới",{exact:true}).fill("642813");
   await patient.getByLabel("Nhập lại mã PIN",{exact:true}).fill("642813");

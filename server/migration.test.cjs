@@ -31,7 +31,7 @@ test("upgrade preserves historical results, unexamined bookings and repeated dem
     assert.equal(db.prepare("SELECT prescription FROM visit_results WHERE appointment='exam'").get().prescription,"Đơn thuốc cũ");
     assert.equal(db.prepare("SELECT status FROM appointments WHERE id=\'arrival\'").get().status,"confirmed");
     assert.equal(db.prepare("SELECT count(*) AS n FROM appointments").get().n,9);
-    assert.deepEqual(db.prepare("SELECT doctor FROM assistant_assignments WHERE active=1").all().map(v=>v.doctor),["chau"]);
+    assert.deepEqual(db.prepare("SELECT email,specialty FROM assistant_specialties JOIN accounts ON accounts.id=account ORDER BY specialty").all().map(v=>[v.email,v.specialty]),[["trolytoan@xample.test","Nội tổng quát"],["troly@example.test","Tim mạch"]]);
   }
 });
 

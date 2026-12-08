@@ -1,7 +1,7 @@
 [
   {
     "id": "chau",
-    "name": "Nguyễn Minh Châu",
+    "name": "Nguyễn Hoàng Gia",
     "specialty": "Tim mạch",
     "rating": 4.9,
     "reviews": 128,
@@ -11,7 +11,7 @@
   },
   {
     "id": "anh",
-    "name": "Trần Đức Anh",
+    "name": "Võ Khải Toàn",
     "specialty": "Nội tổng quát",
     "rating": 4.9,
     "reviews": 96,
@@ -21,7 +21,7 @@
   },
   {
     "id": "nam",
-    "name": "Lê Hoàng Nam",
+    "name": "Lê Vủ Lực",
     "specialty": "Nhi khoa",
     "rating": 4.8,
     "reviews": 85,
@@ -31,7 +31,7 @@
   },
   {
     "id": "linh",
-    "name": "Phạm Khánh Linh",
+    "name": "Lý Nguyên Khang",
     "specialty": "Da liễu",
     "rating": 4.9,
     "reviews": 112,

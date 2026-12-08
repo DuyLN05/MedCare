@@ -161,7 +161,7 @@ function SignIn({
         >
           <BookHeart size={30} color="white" />
           <T size={25} bold={700} color="white">
-            Đặt lịch khám và sổ y bạ gia đình
+            Đặt lịch khám và quản lý sổ y bạ
           </T>
         </View>
       )}

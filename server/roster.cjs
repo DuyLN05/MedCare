@@ -111,7 +111,7 @@ function roster(db,{directory,periods,dateKey,validDate}){
     return {date,shift,pending:summary.pending,confirmed:summary.confirmed,nearest:summary.nearest?.time??null,version:summary.version};
   }
   function submit(id,b,actor){
-    if(!["work","swap","urgent","leave"].includes(b.kind)||!Array.isArray(b.cells)||!b.cells.length||b.cells.length>124||
+    if(!["work","swap","urgent"].includes(b.kind)||!Array.isArray(b.cells)||!b.cells.length||b.cells.length>124||
        typeof b.token!=="string"||!/^[-\w]{8,80}$/.test(b.token)||typeof b.reason!=="string"||b.reason.length>500||(b.kind!=="work"&&!b.reason.trim()))fail(400,"Kiểm tra ca làm và lý do yêu cầu.");
     if(new Set(b.cells.map(c=>c?.date+"|"+c?.shift)).size!==b.cells.length)fail(409,"Danh sách có ca trùng.");
     const sameBatch=sql("SELECT date,shift FROM roster_requests WHERE doctor=? AND token=?").all(id,b.token);
@@ -128,7 +128,7 @@ function roster(db,{directory,periods,dateKey,validDate}){
       }
       if(b.kind==="work"&&hoursOf(shift).some(t=>!free(id,date,t)))fail(409,"Ca có giờ bận hoặc đã bị khóa.");
       const working=hoursOf(shift).some(t=>official(id,date,t));
-      if(working===(b.kind==="work"))fail(409,working?"Ca đã có lịch chính thức.":"Ca chưa có lịch làm việc để xin nghỉ.");
+      if(working===(b.kind==="work"))fail(409,working?"Ca đã có lịch chính thức.":"Ca chưa có lịch làm việc chính thức.");
       const r={doctor:id,date,shift,returnDate:b.returnDate,returnShift:b.returnShift};
       if(b.kind==="swap"&&(b.cells.length!==1||!canExchange(r,b.replacement)))fail(409,"Chọn một ca muốn đổi và một ca chính thức của đồng nghiệp để làm bù.");
       if(b.kind==="swap"&&!candidates(r,directory.list()).some(d=>d.id===b.replacement))fail(409,"Bác sĩ thay thế không phù hợp hoặc đang có lịch.");
@@ -168,13 +168,13 @@ function roster(db,{directory,periods,dateKey,validDate}){
       if(hoursOf(r.shift).some(t=>!free(r.doctor,r.date,t)))fail(409,"Bác sĩ có giờ bận trong ca. Cần điều chỉnh trước khi duyệt.");
       if(hoursOf(r.shift).some(t=>official(r.doctor,r.date,t)))fail(409,"Ca đã được phân công. Hãy xem lại yêu cầu.");
       mark(r,"ready",actor,"Chờ đủ nhân lực để công bố.");
-      const ready=sql("SELECT * FROM roster_requests WHERE date=? AND shift=? AND status='ready' AND kind='work'").all(r.date,r.shift).filter(x=>doctors.some(d=>d.id===x.doctor&&d.specialty===spec) && hoursOf(x.shift).every(t=>free(x.doctor,x.date,t)&&!official(x.doctor,x.date,t)) && sql("SELECT 1 FROM assistant_assignments WHERE account=? AND doctor=? AND active=1").get(x.actor,x.doctor));
+      const ready=sql("SELECT * FROM roster_requests WHERE date=? AND shift=? AND status='ready' AND kind='work'").all(r.date,r.shift).filter(x=>doctors.some(d=>d.id===x.doctor&&d.specialty===spec) && hoursOf(x.shift).every(t=>free(x.doctor,x.date,t)&&!official(x.doctor,x.date,t)) && directory.assistantDoctors(x.actor,doctors).includes(x.doctor));
       if(staffing(spec,r.date,r.shift,doctors,null,ready.map(x=>x.doctor))>=min){
         for(const x of ready){publish(x.doctor,x,1);mark(x,"approved",x.actor,"Đã công bố lịch làm việc.")}
       }
       return;
     }
-    const permitted=scope.includes(r.replacement)||!!(r.coverActor && sql("SELECT 1 FROM assistant_assignments WHERE account=? AND doctor=? AND active=1").get(r.coverActor,r.replacement));
+    const permitted=scope.includes(r.replacement)||!!(r.coverActor && directory.assistantDoctors(r.coverActor,doctors).includes(r.replacement));
     if(!hoursOf(r.shift).some(t=>official(r.doctor,r.date,t)))fail(409,"Lịch chính thức đã thay đổi. Kiểm tra lại ca trước khi duyệt.");
     const substitute=permitted && r.consent==="accepted" && candidates(r,doctors).some(d=>d.id===r.replacement)?r.replacement:null;
     if((r.replacement&&!substitute)||staffing(spec,r.date,r.shift,doctors,r.doctor,substitute?[substitute]:[])<min){
@@ -205,9 +205,11 @@ function roster(db,{directory,periods,dateKey,validDate}){
     for(let i=0;i<days;i++){
       const day=new Date(Date.parse(date)+i*86400000).toISOString().slice(0,10);
       for(const spec of new Set(team.map(d=>d.specialty)))for(const shift of shifts){
-        const members=team.filter(d=>d.specialty===spec&&hoursOf(shift).some(t=>official(d.id,day,t))).map(d=>d.id);
-        const changed=sql("SELECT doctor FROM roster_overrides WHERE date=? AND shift=?").all(day,shift).filter(x=>team.some(d=>d.specialty===spec&&d.id===x.doctor)).map(x=>x.doctor);
-        cells.push({changed,ended:Date.now()>=shiftEnd(day,shift),date:day,shift,specialty:spec,members,count:staffing(spec,day,shift,doctors),minimum:minimum(spec,day,shift)});
+        const members=doctors.filter(d=>d.specialty===spec&&hoursOf(shift).some(t=>official(d.id,day,t))).map(d=>d.id);
+        const overrides=sql("SELECT doctor,request FROM roster_overrides WHERE date=? AND shift=?").all(day,shift)
+          .filter(x=>team.some(d=>d.specialty===spec&&d.id===x.doctor));
+        const versions=Object.fromEntries(overrides.filter(x=>members.includes(x.doctor)).map(x=>[x.doctor,x.request]));
+        cells.push({changed:overrides.map(x=>x.doctor),versions,removable:future(day,shift),ended:Date.now()>=shiftEnd(day,shift),date:day,shift,specialty:spec,members,count:staffing(spec,day,shift,doctors),minimum:minimum(spec,day,shift)});
       }
     }
     return {today:dateKey(),team:team.map(({id,name,specialty})=>({id,name,specialty})),requests,cells,
@@ -228,7 +230,7 @@ function roster(db,{directory,periods,dateKey,validDate}){
         }else if(req.method!=="GET")fail(405,"Phương thức không hợp lệ.");
         return sql("SELECT * FROM staffing_rules ORDER BY specialty,weekday,shift").all();
       }
-      const scope=role==="admin"?directory.list().map(d=>d.id):role==="doctor"?[doctor]:sql("SELECT doctor FROM assistant_assignments WHERE account=? AND active=1").all(actor).map(x=>x.doctor);
+      const scope=role==="admin"?directory.list().map(d=>d.id):role==="doctor"?[doctor]:directory.assistantDoctors(actor);
       if(url.pathname.endsWith("/preview")){
         if(role!=="doctor"||req.method!=="POST"||!Array.isArray(b.cells)||!b.cells.length||b.cells.length>124)fail(400,"Chọn các ca cần báo khẩn.");
         return b.cells.map(c=>urgentPreview(doctor,c?.date,c?.shift));
@@ -248,6 +250,21 @@ function roster(db,{directory,periods,dateKey,validDate}){
       }
       if(req.method==="POST"&&role==="doctor"&&directory.active(doctor))submit(doctor,b,actor);
       else if(req.method==="PUT"){
+        if(b.action==="remove"){
+          const {doctor:id,date,shift,version}=b;
+          if(role!=="assistant"||!scope.includes(id))fail(403,"Ngoài phạm vi phụ trách.");
+          if(!future(date,shift)||!hoursOf(shift).some(t=>official(id,date,t)))fail(409,"Ca đã bắt đầu hoặc không còn phân công cho bác sĩ.");
+          const current=sql("SELECT request FROM roster_overrides WHERE doctor=? AND date=? AND shift=?").get(id,date,shift);
+          if(version!==(current?.request??0))fail(409,"Phân công đã thay đổi. Vui lòng tải lại lịch.");
+          const result=sql("INSERT INTO roster_requests(doctor,date,shift,kind,reason,status,token,actor,decided) VALUES(?,?,?,'leave','','removed',?,?,CURRENT_TIMESTAMP)")
+            .run(id,date,shift,require("node:crypto").randomUUID(),actor);
+          const removal=Number(result.lastInsertRowid);
+          publish(id,{id:removal,date,shift},0);
+          for(const prior of sql("SELECT id FROM roster_requests WHERE doctor=? AND date=? AND shift=? AND status IN ('pending','coordination','ready')").all(id,date,shift))
+            mark(prior,"cancelled",actor,"Trợ lý đã gỡ phân công ca này.");
+          event(actor,"remove",removal);
+          return {ok:true};
+        }
         const r=Number.isSafeInteger(b.id)&&sql("SELECT * FROM roster_requests WHERE id=?").get(b.id);
         if(!r)fail(404,"Không tìm thấy yêu cầu.");
         if(role==="assistant"&&b.action==="cover"&&scope.includes(r.replacement)&&open.includes(r.status)){

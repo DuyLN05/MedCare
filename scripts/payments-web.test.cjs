@@ -22,7 +22,7 @@ test("patient checkout and admin transaction history with an existing fee",async
   const btn=name=>patient.getByRole("button",{name,exact:true}).last();
   await patient.getByLabel("Email hoặc số điện thoại",{exact:true}).fill("benhnhan@example.test");
   await patient.getByLabel("Mật khẩu",{exact:true}).fill("benhnhan123");await btn("Đăng nhập").click();
-  await btn("Bác sĩ").click();await patient.getByLabel("Tìm bác sĩ",{exact:true}).fill("nguyen minh chau");
+  await btn("Bác sĩ").click();await patient.getByLabel("Tìm bác sĩ",{exact:true}).fill("nguyen hoang gia");
   await patient.route("**/api/payment-quote?**",route=>route.fulfill({status:503,json:{error:"Máy chủ tạm gián đoạn."}}),{times:1});
   await patient.route("**/api/slots?**",route=>route.abort("failed"),{times:1});
   await btn("Đặt lịch").click();

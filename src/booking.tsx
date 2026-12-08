@@ -35,7 +35,6 @@ import {
   Badge,
   Button,
   C,
-  Chip,
   Dialog,
   Field,
   Problem,
@@ -90,7 +89,7 @@ function PaymentPanel({item,onChange}:{item:Appointment;onChange:(list:Appointme
     <T size={13}>Mã lịch hẹn · {item.id}</T>
     {p.simulated && <>
       <T size={14}>Đây là môi trường thanh toán mô phỏng phục vụ trình diễn đồ án. Không có giao dịch tiền thật được thực hiện.</T>
-      <T size={13}>Tiền cọc được trừ vào chi phí khám bạn phải trả sau khi xác minh quyền lợi BHYT. Phần dư được hoàn lại.</T>
+      <T size={13}>Tiền cọc được trừ vào chi phí khám bạn phải trả. Phần dư được hoàn lại.</T>
       {p.deposit && <T size={13}>Hủy lịch trước giờ khám được hoàn toàn bộ cọc. Yêu cầu hủy trong vòng {p.reviewHours} giờ trước giờ khám cần trợ lý duyệt.</T>}
     </>}
     {waiting && <Info icon={Clock3} text={"Thời gian còn lại · "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0")}/>}
@@ -101,7 +100,7 @@ function PaymentPanel({item,onChange}:{item:Appointment;onChange:(list:Appointme
     </View>:<Button label={p.state==="failed"?"Thử thanh toán lại":"Mở thanh toán mô phỏng"} disabled={busy} onPress={()=>act()}/>)}
     {p.cancelRequested && <T bold={700}>Trợ lý đang xem xét yêu cầu hủy lịch.</T>}
     {p.bill && <View style={{gap:4}}><T bold={700}>Quyết toán sau khám</T>
-      <T>Chi phí khám · {money(p.bill.total)}</T><T>BHYT chi trả · {money(p.bill.covered)}</T>
+      <T>Chi phí khám · {money(p.bill.total)}</T>{p.bill.covered>0 && <T>BHYT chi trả · {money(p.bill.covered)}</T>}
       <T>Đã trừ tiền cọc · {money(p.bill.applied)}</T><T>Còn phải trả · {money(p.bill.balance)}</T></View>}
     {p.refundAmount>0 && <T>{p.state==="refunded"?"Đã hoàn mô phỏng":"Chờ hoàn mô phỏng"} · {money(p.refundAmount)}</T>}
     <Problem message={error}/>
@@ -265,13 +264,13 @@ export function Info({
 }
 export function Booking({
   doctor: d,
-  members,
+  patientName,
   close,
   onChange,
   viewAppointments,
 }: {
   doctor: Doctor;
-  members: Member[];
+  patientName: string;
   close: () => void;
   onChange: (a: Appointment[]) => void;
   viewAppointments: () => void;
@@ -284,7 +283,6 @@ export function Booking({
   const [showNote,setShowNote]=useState(false);
   const weekStart=week*7;
   const [quote,setQuote]=useState<number|null>(null);
-  const [insured,setInsured]=useState(false);
   const [quoteError,setQuoteError]=useState("");
   const [quoteAttempt,retryQuote]=useState(0);
   const [slotError,setSlotError]=useState("");
@@ -304,7 +302,6 @@ export function Booking({
     return ()=>{active=false};
   },[api,d.id,quoteAttempt]);
   const [date, setDate] = useState(keyOfDay()),
-    [member, setMember] = useState("self"),
     [time, setTime] = useState(""),
     [note, setNote] = useState(""),
     [slots, setSlots] = useState<Slot[]>([]),
@@ -341,15 +338,15 @@ export function Booking({
     pending.current = true;
     setBusy(true);
     setError("");
-    const key = [d.id, date, time, member].join("/");
+    const key = [d.id, date, time].join("/");
     if (request.current.key !== key) request.current = { key, id: ident() };
     try {
       const list = await api<Appointment[]>("appointments", "POST", {
-        expectedAmount:quote, insured, doctor: d.id,
+        expectedAmount:quote, doctor: d.id,
         date,
         time,
-        member,
-        patientName:members.find(m=>m.id===member)?.name,
+        member: "self",
+        patientName,
         note:note.trim(),
         request: request.current.id,
       });
@@ -376,7 +373,7 @@ export function Booking({
       footer={!done && <View style={{borderTopWidth:1,borderColor:C.border,paddingTop:12,gap:8,flexDirection:wide?"row":"column",alignItems:wide?"center":"stretch"}}>
         <View style={{flexGrow:1,flexShrink:1}}>
           <T size={14} bold={700}>{time ? time+" · "+dayText(date,true) : "Chọn khung giờ để tiếp tục"}</T>
-          {time && <T size={13} color={C.muted}>{members.find(m=>m.id===member)?.name}</T>}
+          {time && <T size={13} color={C.muted}>{patientName}</T>}
         </View>
           <Button
             label={busy ? "Đang gửi…" : uncertain ? "Thử lại yêu cầu vừa gửi" : "Gửi yêu cầu đặt lịch"}
@@ -397,7 +394,7 @@ export function Booking({
             {appointmentLabel(done)}
           </T>
           <T color={C.muted} style={{ textAlign: "center" }}>
-            {members.find((m) => m.id === done.member)?.name} khám với {d.title}
+            {patientName} khám với {d.title}
             . {d.name} lúc {done.time}, ngày {dayText(done.date, true)} tại{" "}
             {d.clinic}.
           </T>
@@ -434,19 +431,8 @@ export function Booking({
             <T bold={700}>Tiền cọc mô phỏng · {money(quote)}</T>
             <T size={13}>Thanh toán trong 15 phút sau khi trợ lý duyệt. Cọc được trừ vào phần chi phí khám bạn phải trả.</T>
           </View>}
-          <Chip label="Người khám có BHYT" selected={insured} disabled={busy || uncertain} onPress={()=>setInsured(!insured)}/>
           <T bold={700}>Người khám</T>
-          <View style={[row, { flexWrap: "wrap", gap: 7 }]}>
-            {members.map((m) => (
-              <Chip
-                key={m.id}
-                label={m.name}
-                selected={member === m.id}
-                disabled={busy || uncertain}
-                onPress={() => setMember(m.id)}
-              />
-            ))}
-          </View>
+          <T>{patientName}</T>
           </View>
           <View style={{flex:wide?1:undefined,minWidth:0,gap:12}}>
           <View style={[row,{justifyContent:"space-between",gap:8,flexWrap:"wrap"}]}>

@@ -32,7 +32,6 @@ import {
   Star,
   Stethoscope,
   Sun,
-  UsersRound,
   UserRound,
   X,
 } from "lucide-react-native";
@@ -40,7 +39,6 @@ import {AssistantWorkspace} from "./src/assistant-workspace";
 import {DoctorWorkspace} from "./src/doctor-workspace";
 import { Dashboard } from "./src/dashboard";
 import { Booking, AppointmentDetails } from "./src/booking";
-import { Family } from "./src/family";
 import { Vault, VaultAction } from "./src/vault";
 import { FloatingChat } from "./src/chat";
 import { useApi } from "./src/api";
@@ -100,21 +98,14 @@ const routes = [
     short: "Sổ y bạ",
     icon: BookHeart,
   },
-  {
-    id: "family",
-    label: "Hồ sơ gia đình",
-    short: "Gia đình",
-    icon: UsersRound,
-  },
   { id: "favorites", label: "Bác sĩ đã lưu", short: "Đã lưu", icon: Heart },
 ] as const;
 const subtitle: Record<Page, string> = {
-  home: "Theo dõi lịch khám và chăm sóc sức khỏe gia đình bạn.",
+  home: "Theo dõi lịch khám và chăm sóc sức khỏe của bạn.",
   doctors: "Tìm bác sĩ phù hợp theo chuyên khoa và đánh giá.",
-  appointments: "Theo dõi và quản lý lịch khám của từng thành viên.",
+  appointments: "Theo dõi và quản lý lịch khám của bạn.",
   records:
     "Quản lý bệnh án, đơn thuốc và kết quả xét nghiệm ngay trên thiết bị.",
-  family: "Quản lý thông tin người thân để đặt lịch và lưu hồ sơ.",
   favorites: "Đặt lịch nhanh với những bác sĩ bạn đã lưu.",
 };
 const basePath = () =>
@@ -633,7 +624,6 @@ function Shell() {
               {page === "home" && (
                 <Dashboard
                   appointments={appointments}
-                  members={members}
                   favorites={favorites}
                   toggle={toggle}
                   book={setBooking}
@@ -814,18 +804,6 @@ function Shell() {
 
                 </>
               )}
-              {page === "family" && (
-                <Family
-                  members={members}
-                  save={async (list) => {
-                    await writeKV(
-                      scoped(session, "members"),
-                      JSON.stringify(list),
-                    );
-                    setMembers(list);
-                  }}
-                />
-              )}
               {page === "records" && (
                 <Vault
                   completed={completedVisits}
@@ -893,7 +871,7 @@ function Shell() {
       {booking && (
         <Booking
           doctor={booking}
-          members={members}
+          patientName={session.kind === "device" ? self.name : session.name}
           close={() => setBooking(null)}
           onChange={applyList}
           viewAppointments={() => {
@@ -1055,15 +1033,15 @@ function Shell() {
           {[
             [
               "Đặt lịch khám",
-              "Vào Tìm bác sĩ, lọc theo chuyên khoa hoặc số sao. Chọn Đặt lịch, người khám, ngày và một khung giờ còn trống.",
+              "Vào Tìm bác sĩ, lọc theo chuyên khoa hoặc số sao. Chọn Đặt lịch, ngày và một khung giờ còn trống.",
             ],
             [
               "Lưu hồ sơ ngoại tuyến",
               "Mở Sổ y bạ điện tử, xác thực rồi chọn Thêm hồ sơ. Bạn có thể nhập nội dung đơn thuốc, chụp ảnh trên điện thoại hoặc chọn ảnh có sẵn.",
             ],
             [
-              "Gia đình và bảo mật",
-              "Thêm người thân ở Hồ sơ gia đình. Sổ y bạ khóa khi bạn rời mục hoặc đưa ứng dụng xuống nền.",
+              "Bảo mật sổ y bạ",
+              "Sổ y bạ khóa khi bạn rời mục hoặc đưa ứng dụng xuống nền.",
             ],
             [
               "Dữ liệu học tập",

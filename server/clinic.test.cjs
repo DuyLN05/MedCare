@@ -211,10 +211,11 @@ test("assistant coordination, patient consent and doctor completion", async (t) 
   const automatic=await inboxFor(patient);
   assert.equal(automatic.kind,"confirmed");
   await call("appointment-notices/"+automatic.id,"DELETE",patient);
-  const interval={date:move.date,startTime:move.time,endTime:"14:00",request:"clinic-busy",reason:"Nội bộ"};
-  const impact=await (await call("assistant/busy/preview"+q,"POST",assistant,interval)).json();
-  assert.equal(impact.urgent,true);
-  assert.equal((await call("assistant/busy"+q,"PUT",assistant,{...interval,version:impact.version,confirmUrgent:true})).status,200);
+  const legacyBusy=new DatabaseSync(filename);
+  try{
+    const period=legacyBusy.prepare("INSERT INTO busy_periods(doctor,date,startTime,endTime,request,reason) VALUES(?,?,?,'14:00','legacy-clinic','')").run(body.doctor,move.date,move.time);
+    legacyBusy.prepare("INSERT INTO busy_impacts VALUES(?,?,1)").run(period.lastInsertRowid,visit.id);
+  }finally{legacyBusy.close()}
   const handled=await (await call("assistant/schedule"+q,"GET",assistant)).json();
   assert.equal(handled.visits.find(v=>v.id===visit.id).affected,true);
   assert.equal((await current()).status,"confirmed");
@@ -304,7 +305,14 @@ test("assistant coordination, patient consent and doctor completion", async (t) 
     assert.equal(all.find(v=>v.id===visit.id).canChat,1);
     for (const [member,doctorId] of [["mother",body.doctor],["self",profiles[1].doctor]]) {
       const booking = {...body,member,doctor:doctorId,date:dateKey(3),request:"isolated-"+member};
-      const created = await (await call("appointments","POST",patient,booking)).json();
+      if(member!=="self"){
+        assert.equal((await call("appointments","POST",patient,booking)).status,400);
+        const legacy=new DatabaseSync(filename);
+        legacy.prepare("INSERT INTO appointments SELECT ?,owner,?,?,?,?,'pending',? FROM appointments WHERE id=?")
+          .run("family-history",doctorId,booking.date,booking.time,member,booking.request,visit.id);
+        legacy.close();
+      }else assert.equal((await call("appointments","POST",patient,booking)).status,201);
+      const created = await (await call("appointments","GET",patient)).json();
       const separate = created.find(v=>v.member===member && v.doctor===doctorId && v.date===booking.date);
       assert.equal(separate.canChat,1);
       const messages = "appointments/"+separate.id+"/messages";

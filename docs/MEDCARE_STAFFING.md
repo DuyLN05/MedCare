@@ -5,8 +5,8 @@
 1. Bác sĩ mở **Tài khoản → Đăng ký lịch làm việc**. Chọn tuần hoặc tháng, chọn ngày trên lịch rồi đánh dấu ca sáng, chiều hoặc cả hai. Có thể đổi ngày để thêm ca vào cùng một lần gửi. Lịch đăng ký dùng giờ Việt Nam trong phạm vi 30 ngày, cùng thời hạn với đặt khám.
 2. Trợ lý mở **Điều phối lịch làm việc**. Xem số ca thiếu và danh sách chờ, lọc theo bác sĩ, chuyên khoa, ca và kỳ. Mở yêu cầu để duyệt, từ chối có lý do hoặc yêu cầu điều chỉnh. Bác sĩ có thể gửi lại sau khi điều chỉnh.
 3. Khi định mức lớn hơn một, những đăng ký đã xét được giữ ở trạng thái dự kiến. Khi đủ người đã được xét, hệ thống công bố nhóm ca trong cùng giao dịch. Các ca công bố mới xuất hiện trong luồng đặt khám.
-4. Để xin nghỉ, chọn các ca chính thức, nhập lý do rồi gửi. Với **Đổi ca với đồng nghiệp**, chọn một ca của mình, một đồng nghiệp cùng chuyên khoa và ca đối ứng. Người thay cần đồng ý. Nếu hai bác sĩ thuộc hai phạm vi trợ lý, trợ lý của người thay phải duyệt người thay trước khi trợ lý của người xin nghỉ chốt. Nếu thiếu người, yêu cầu chuyển sang **Cần điều phối** và trợ lý có thể mời người phù hợp.
-5. Với **Bận đột xuất**, xác nhận tác động trước khi gửi. Máy chủ khóa ngay các lượt đặt mới bị ảnh hưởng. Trợ lý mở **Cần xử lý** để đề xuất giờ cho từng bệnh nhân. Việc đổi bác sĩ trực không chuyển hồ sơ hoặc lịch hẹn của bệnh nhân sang bác sĩ khác. Với yêu cầu bận khẩn, khóa an toàn tồn tại đến hết khoảng bận hoặc khi trợ lý rút khóa trong **Giờ bác sĩ bận**.
+4. Trong **Điều phối lịch làm việc**, trợ lý chọn ngày và bấm **Gỡ ca của** bác sĩ phụ trách trước khi ca bắt đầu. Sau khi xác nhận, vị trí trống để bác sĩ khác đăng ký và được duyệt theo định mức hiện hành. Với **Đổi ca với đồng nghiệp**, chọn một ca của mình, một đồng nghiệp cùng chuyên khoa và ca đối ứng. Người thay cần đồng ý. Trợ lý khoa kiểm tra yêu cầu và duyệt đổi ca. Nếu thiếu người, yêu cầu chuyển sang **Cần điều phối** và trợ lý có thể mời người phù hợp.
+5. Với **Bận đột xuất**, xác nhận tác động trước khi gửi. Máy chủ khóa ngay các lượt đặt mới bị ảnh hưởng. Trợ lý mở **Cần xử lý** để đề xuất giờ cho từng bệnh nhân. Việc đổi bác sĩ trực không chuyển hồ sơ hoặc lịch hẹn của bệnh nhân sang bác sĩ khác. Với yêu cầu bận khẩn, khóa an toàn tồn tại đến hết khoảng bận.
 6. Quản trị viên đăng nhập trang **/admin**, mở **Định mức nhân lực**, chọn chuyên khoa, thứ và ca, nhập tối thiểu và mục tiêu rồi xác nhận lưu. Mức mặc định là một bác sĩ. Mục tiêu là số mong muốn, mức tối thiểu dùng để quyết định mở lịch. Tăng định mức có hiệu lực cho lần đặt hoặc xác nhận kế tiếp.
 
 ## Giờ khám và dữ liệu cũ
@@ -47,4 +47,3 @@ Dùng `npm run typecheck` và `npm test` để kiểm tra TypeScript và máy ch
 ## Sao lưu và khôi phục
 
 Lần đầu nâng cấp một tệp SQLite đã có bảng lịch hẹn, máy chủ dùng `VACUUM INTO` để tạo bản sao nhất quán, gồm các thay đổi đã commit trong WAL. Bản sao nằm cạnh DB với hậu tố `.before-roster.sqlite`. Để phục hồi, dừng tất cả tiến trình đang dùng DB, giữ nguyên bản hiện hành cùng các tệp WAL/SHM để đối chiếu rồi dùng bản sao trong một thư mục dữ liệu riêng. Chạy mã phiên bản tương ứng với bản sao trước khi đưa thư mục này vào sử dụng.
-

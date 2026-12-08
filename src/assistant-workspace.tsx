@@ -9,12 +9,11 @@ import {useDirectory} from "./directory";
 import {Appointment,money,paymentLabels,WorkingHour,appointmentLabel,dayText,dayLong,folded,keyOfDay} from "./model";
 import {Avatar,Brand,Button,C,Dialog,Field,Problem,ReadingControl,T,Tap,panel,row} from "./ui";
 import {useReading} from "./reading";
-import {BusyPeriods} from "./busy-periods";
 import {SlotPicker} from "./slot-picker";
 
 type Visit=Pick<Appointment,"id"|"doctor"|"patientName"|"payment"|"date"|"time"|"status"|"proposal"|"affected"|"urgent">&{lastResponse?:{id:number;status:string;date:string;time:string};contact:string|null;closed:number;canAbsent:boolean};
 type Schedule={visits:Visit[];hours:WorkingHour[]};
-const tabs=["Hôm nay","Chờ xác nhận","Chờ phản hồi","Cần xử lý","Chờ thanh toán","Tất cả","Khung giờ","Giờ bác sĩ bận"] as const;
+const tabs=["Hôm nay","Chờ xác nhận","Chờ phản hồi","Cần xử lý","Chờ thanh toán","Tất cả","Khung giờ"] as const;
 const teal="#145F58",mint="#E7F3EE";
 
 function SchedulePanel({doctor}:{doctor:string}){
@@ -46,7 +45,7 @@ function SchedulePanel({doctor}:{doctor:string}){
  }
  const needsAttention=(v:Visit)=>v.payment?.cancelRequested || v.payment?.state==="refund_pending" || (!v.proposal && ["pending","awaiting_payment","confirmed"].includes(v.status) && (v.affected||v.closed||v.lastResponse?.status==="rejected"));
  const lists={"Hôm nay":data?.visits.filter(v=>v.date===keyOfDay()),"Chờ xác nhận":data?.visits.filter(v=>v.status==="pending" && !v.proposal),"Chờ phản hồi":data?.visits.filter(v=>v.proposal),"Cần xử lý":data?.visits.filter(needsAttention),"Chờ thanh toán":data?.visits.filter(v=>v.status==="awaiting_payment"),"Tất cả":data?.visits};
- const list=tab==="Khung giờ"||tab==="Giờ bác sĩ bận"?undefined:lists[tab];
+ const list=tab==="Khung giờ"?undefined:lists[tab];
  const queryText=folded(search.trim());
  const filtered=list?.filter(v=>{
    if(tab!=="Tất cả" || payFilter==="Tất cả giao dịch")return true;
@@ -71,7 +70,6 @@ function SchedulePanel({doctor}:{doctor:string}){
    </View>
    {!data&&!error&&<ActivityIndicator color={teal}/>}
    {!proposal && !decline && <Problem message={error}/>}
-   {tab==="Giờ bác sĩ bận" && <BusyPeriods doctor={doctor} onChanged={refresh}/>}
    {tab==="Khung giờ" && <View style={[panel,{padding:16,gap:12}]}>
      <T bold={700}>{dayText(date,true)} · Giờ Việt Nam</T>
      <View style={[row,{gap:8}]}><Button label="Ngày trước" disabled={busy||offset===0} onPress={()=>setOffset(n=>n-1)}/><Button label="Ngày sau" disabled={busy||offset===30} onPress={()=>setOffset(n=>n+1)}/></View>
@@ -128,18 +126,18 @@ export function AssistantWorkspace(){
  const {width}=useWindowDimensions(),{large}=useReading(),wide=width>=(large?1100:900);
  const [ids,setIds]=useState<string[]>([]),[doctor,setDoctor]=useState(""),[error,setError]=useState(""),[retry,setRetry]=useState(0);
  useEffect(()=>{let live=true;
-   api<string[]>("assistant/doctors").then(rows=>{if(live){setIds(rows);setDoctor(rows[0]??"");setError(rows.length?"":"Chưa có bác sĩ được phân công.")}})
+   api<string[]>("assistant/doctors").then(rows=>{if(live){setIds(rows);setDoctor(rows[0]??"");setError(rows.length?"":"Chưa có bác sĩ trong khoa phụ trách.")}})
      .catch(e=>{if(live)setError(e.message)});
    return ()=>{live=false}
  },[api,retry]);
  return <SafeAreaView style={{flex:1,backgroundColor:"#F3F7F6"}}>
  <View style={[row,{flexWrap:"wrap",justifyContent:"space-between",paddingHorizontal:wide?28:14,paddingVertical:8,backgroundColor:"white",borderBottomWidth:1,borderColor:C.border}]}><Brand small={!wide}/><View style={[row,{gap:6}]}><ReadingControl compact={!wide}/><Tap label="Đăng xuất" onPress={()=>signOut().catch(e=>setError(e.message))} style={[row,{paddingHorizontal:8,gap:5}]}><LogOut size={19} color={C.muted}/>{wide&&<T size={14} color={C.muted}>Đăng xuất</T>}</Tap></View></View>
  <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:wide?24:12,gap:16,width:"100%",maxWidth:1260,alignSelf:"center"}}>
-   <View style={[row,{flexWrap:"wrap",justifyContent:"space-between",gap:8,borderBottomWidth:1,borderColor:"#CEDFD9",paddingBottom:12}]}><T heading size={wide?30:24} bold={700}>Trợ lý bác sĩ</T><View style={[row,{gap:7}]}><CalendarDays size={16} color={teal}/><T color={C.muted} size={14}>{dayLong(keyOfDay())}</T></View></View>
+   <View style={[row,{flexWrap:"wrap",justifyContent:"space-between",gap:8,borderBottomWidth:1,borderColor:"#CEDFD9",paddingBottom:12}]}><T heading size={wide?30:24} bold={700}>Trợ lý khoa</T><View style={[row,{gap:7}]}><CalendarDays size={16} color={teal}/><T color={C.muted} size={14}>{dayLong(keyOfDay())}</T></View></View>
    <View style={{flexDirection:wide?"row":"column",alignItems:wide?"flex-start":"stretch",gap:16}}>
    <View style={{width:wide?(large?355:300):"100%",gap:12}}>
    <View style={[panel,{padding:16,gap:10}]}><T size={18} bold={700}>Lịch làm việc</T><RosterEntry assistant/></View>
-   <View style={[panel,{padding:14,gap:10}]}><View style={[row,{gap:8}]}><UsersRound size={18} color={teal}/><T bold={700}>Bác sĩ được phân công</T></View>
+   <View style={[panel,{padding:14,gap:10}]}><View style={[row,{gap:8}]}><UsersRound size={18} color={teal}/><T bold={700}>Bác sĩ trong khoa phụ trách</T></View>
    {ids.map(id=>{const d=getDoctor(id);return <Tap key={id} label={d.name} selected={doctor===id} onPress={()=>setDoctor(id)} style={[row,{backgroundColor:doctor===id?mint:"white",gap:10,padding:8,borderRadius:12}]}><Avatar doctor={d} size={40}/><View style={{flex:1}}><T bold={700} size={15}>{d.name}</T><T size={13} color={C.muted}>{d.specialty}</T></View></Tap>})}</View>
    <Problem message={error}/>{!!error && <Button label="Tải lại phân công" onPress={()=>setRetry(n=>n+1)}/>}
    </View><View style={wide?{flex:1,minWidth:0}:{width:"100%"}}>{doctor && <SchedulePanel key={doctor} doctor={doctor}/>}</View></View>

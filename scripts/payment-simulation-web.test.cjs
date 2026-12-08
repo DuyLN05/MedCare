@@ -24,7 +24,7 @@ test("payment simulation: three outcomes on a phone viewport with assistant appr
   await patient.getByLabel("Email hoặc số điện thoại",{exact:true}).fill(email);
   await patient.getByLabel("Mật khẩu",{exact:true}).fill(password);
   await tap("Đăng nhập");await tap("Bác sĩ");
-  await patient.getByLabel("Tìm bác sĩ",{exact:true}).fill("nguyen minh chau");
+  await patient.getByLabel("Tìm bác sĩ",{exact:true}).fill("nguyen hoang gia");
   await tap("Đặt lịch");await tap("08:00");await tap("Gửi yêu cầu đặt lịch");
   await patient.getByText("Chờ trợ lý xác nhận",{exact:true}).waitFor();
   const [visit]=await api("appointments",token);

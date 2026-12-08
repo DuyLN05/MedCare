@@ -20,7 +20,7 @@ test("doctor registers, assistant publishes and administrator limits the shift",
     await page.getByLabel("Email hoặc số điện thoại",{exact:true}).fill(email);await page.getByLabel("Mật khẩu",{exact:true}).fill(password);
     await button(page,"Đăng nhập").click();return page;
   }
-  const doctor=await login("hoanggia@example.test","medcare-local-demo");
+  const doctor=await login("gia@xample.test","gia123");
   for(const label of ["Tài khoản","Cỡ chữ","Chữ lớn","Xong"])await button(doctor,label).click();
   const rosterUrl="**/api/doctor/roster?**";
   await doctor.route(rosterUrl,route=>route.fulfill({status:404,json:{error:"Không tìm thấy."}}));
@@ -48,7 +48,7 @@ test("doctor registers, assistant publishes and administrator limits the shift",
   await button(assistant,"Quay lại").click();
   await button(assistant,"Duyệt và kiểm tra định mức").click();
   await button(assistant,"Xác nhận duyệt ca").click();
-  await assistant.getByText(/Nguyễn Minh Châu · Đã duyệt/).waitFor();
+  await assistant.getByText(/Nguyễn Hoàng Gia · Đã duyệt/).waitFor();
   await assistant.getByText("Không có yêu cầu chờ xử lý.",{exact:true}).waitFor();
   const token=(await (await fetch(url+"/api/auth/login",{method:"POST",body:JSON.stringify({email:"benhnhan@example.test",password:"benhnhan123"})})).json()).token;
   const available=async()=>(await (await fetch(url+"/api/slots?doctor=chau&date=2026-12-08",{headers:{Authorization:"Bearer "+token}})).json()).filter(x=>x.available);
@@ -62,8 +62,8 @@ test("doctor registers, assistant publishes and administrator limits the shift",
   assert.equal(admin.url(),url+"/admin");
   await admin.locator("#next").click();
   await admin.getByText(/^Trang 2 \/ /).waitFor();
-  await admin.locator("#search").fill("nguyen minh chau");
-  await admin.locator("#cards h3",{hasText:"Nguyễn Minh Châu"}).waitFor();
+  await admin.locator("#search").fill("nguyen hoang gia");
+  await admin.locator("#cards h3",{hasText:"Nguyễn Hoàng Gia"}).waitFor();
   assert.equal(await admin.locator("#cards article").count(),1);
   await admin.locator("#cards .edit").click();
   await admin.locator("#editor[open]").waitFor();
@@ -95,23 +95,21 @@ test("doctor registers, assistant publishes and administrator limits the shift",
   admin.once("dialog",d=>d.accept());await admin.getByRole("button",{name:"Lưu định mức"}).click();
   await admin.getByText("Đã lưu định mức.",{exact:true}).waitFor();assert.equal((await available()).length,0);
   await button(doctor,"Đóng").click();
-  for(const label of ["Đăng ký lịch làm việc","Xem ngày 08/12/2026","Xin nghỉ","Sáng · Lịch chính thức"])await button(doctor,label).click();
-  await doctor.getByLabel("Lý do",{exact:true}).fill("Nghỉ phép theo ca");
-  await button(doctor,"Gửi yêu cầu · 1 ca").click();await button(doctor,"Xác nhận").click();
-  await doctor.getByRole("button",{name:/Xin nghỉ.*Chờ duyệt/}).waitFor();
+  for(const label of ["Đăng ký lịch làm việc","Xem ngày 08/12/2026"])await button(doctor,label).click();
+  assert.equal(await button(doctor,"Xin nghỉ").count(),0);
   await button(assistant,"Đóng").click();await button(assistant,"Điều phối lịch làm việc").click();
-  await assistant.getByRole("button",{name:/Xin nghỉ.*Chờ duyệt/}).click();
-  await assistant.getByText(/Dự kiến sau khi nghỉ: 0\/2/).waitFor();
-  await button(assistant,"Duyệt và kiểm tra định mức").click();await button(assistant,"Xác nhận").click();
-  await assistant.getByRole("button",{name:/Xin nghỉ.*Cần điều phối/}).waitFor();
+  await button(assistant,"Xem ngày 08/12/2026").click();
   for(const width of [768,1280]){
     await assistant.setViewportSize({width,height:900});assert.ok(await assistant.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   }
   await button(doctor,"Bận đột xuất").click();
   await doctor.getByLabel("Lý do",{exact:true}).fill("Bận đột xuất trong ca");
-  await button(doctor,"Sáng · Lịch chính thức").click();
+  await button(doctor,"Sáng · Nguyễn Hoàng Gia").click();
   await button(doctor,"Gửi yêu cầu · 1 ca").click();
   await doctor.getByText(/0 lịch chờ, 0 lịch xác nhận/).waitFor();
   await button(doctor,"Xác nhận").click();
   await doctor.getByRole("button",{name:/08\/12.*Bận đột xuất.*Chờ duyệt/}).waitFor();
+  await assistant.getByRole("button",{name:/^Gỡ ca của /}).first().click();
+  await button(assistant,"Xác nhận").click();
+  await assistant.getByRole("button",{name:/08\/12.*Gỡ ca.*Đã gỡ/}).waitFor();
 });

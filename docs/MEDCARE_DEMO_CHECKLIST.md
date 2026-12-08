@@ -18,14 +18,14 @@ Mở [MedCare cục bộ](http://localhost:3001). Dùng ba hồ sơ trình duy�
 |---|---|---|
 | Bệnh nhân | benhnhan@example.test | benhnhan123 |
 | Trợ lý bác sĩ A | troly@example.test | troly1234 |
-| Bác sĩ Nguyễn Minh Châu | hoanggia@example.test | Mật khẩu do người quản trị cấp |
-| Bác sĩ Trần Đức Anh | ducanh@example.test | ducanh123 |
+| Bác sĩ Nguyễn Hoàng Gia | gia@xample.test | gia123 |
+| Bác sĩ Võ Khải Toàn | toan@xample.test | toan123 |
 
 **Dữ liệu mẫu.** Dùng thử với dữ liệu mẫu mở hồ sơ thiết bị, có sẵn thành viên và hồ sơ minh họa. Để thử cách ly, chọn Tạo tài khoản với tên và email giả khác. Ghi lại tên người thân, bác sĩ, ngày/giờ UTC+7, trạng thái, tiêu đề hồ sơ và một chuỗi ghi chú dễ nhận biết. Chỉ dùng ảnh thử.
 
 ## Bệnh nhân, trợ lý và bác sĩ
 
-- [ ] Bệnh nhân mở Cá nhân → Hồ sơ gia đình → Thêm thành viên. Tạo “Người thân thử”. Tìm bác sĩ không dấu, lọc Tim mạch, thử hai ngưỡng đánh giá rồi xóa lọc. Chọn Nguyễn Minh Châu để tài khoản bác sĩ ở trên nhận được yêu cầu.
+- [ ] Bệnh nhân mở Cá nhân → Hồ sơ gia đình → Thêm thành viên. Tạo “Người thân thử”. Tìm bác sĩ không dấu, lọc Tim mạch, thử hai ngưỡng đánh giá rồi xóa lọc. Chọn Nguyễn Hoàng Gia để tài khoản bác sĩ ở trên nhận được yêu cầu.
 - [ ] Chọn người thân, ngày và giờ còn trống. Đổi ngày sau khi chọn giờ rồi kiểm nút gửi. Chọn lại giờ, thêm ghi chú mẫu, gửi. Đối chiếu tên người khám, bác sĩ, giờ và nhãn Chờ xác nhận.
 - [ ] Trợ lý duyệt yêu cầu của bác sĩ A và gửi đề nghị đổi giờ. Bệnh nhân so sánh giờ cũ với giờ đề xuất rồi đồng ý. Kiểm tra giờ cũ đã mở và lịch đã chuyển sang giờ mới.
 - [ ] Bác sĩ báo bằng lời cho trợ lý. Trợ lý chọn đúng bác sĩ, xem tác động và ghi nhận khoảng bận. Kiểm tra giờ bị khóa ngay. Trợ lý mở mục Cần xử lý và đề nghị giờ thay thế. Bệnh nhân xem giờ cũ, giờ mới và chọn Đồng ý hoặc Chọn giờ khác.

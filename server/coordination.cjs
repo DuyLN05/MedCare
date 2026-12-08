@@ -16,7 +16,7 @@ async function input(req) {
   try { return JSON.parse(Buffer.concat(chunks).toString() || "{}") ?? {}; }
   catch { fail(400,"Dữ liệu không hợp lệ."); }
 }
-function coordination(db,{dateKey,validDate,practice,periods,payment}) {
+function coordination(db,{dateKey,validDate,practice,periods,payment,directory}) {
   db.exec(`BEGIN IMMEDIATE;
     CREATE TABLE IF NOT EXISTS proposals(
       id INTEGER PRIMARY KEY, appointment TEXT NOT NULL, previousDate TEXT NOT NULL, previousTime TEXT NOT NULL,
@@ -44,7 +44,6 @@ function coordination(db,{dateKey,validDate,practice,periods,payment}) {
     COMMIT;`);
   const pending=db.prepare("SELECT id,date,time,reason FROM proposals WHERE appointment=? AND status='pending'");
   const lastResponse=db.prepare("SELECT id,status,date,time FROM proposals WHERE appointment=? ORDER BY id DESC LIMIT 1");
-  const assigned=db.prepare("SELECT doctor FROM assistant_assignments WHERE account=? AND active=1 ORDER BY doctor");
   const event=db.prepare("INSERT INTO scheduling_events(actor,action,target) VALUES(?,?,?)");
   function transaction(fn) {
     db.exec("BEGIN IMMEDIATE");
@@ -85,13 +84,12 @@ function coordination(db,{dateKey,validDate,practice,periods,payment}) {
       hours:practice.hours(doctor,date)};
   }
   async function assistant(req,url,actor,reply) {
-    if(url.pathname==="/api/assistant/doctors" && req.method==="GET")return reply(200,assigned.all(actor).map(r=>r.doctor));
+    if(url.pathname==="/api/assistant/doctors" && req.method==="GET")return reply(200,directory.assistantDoctors(actor));
     const doctor=url.searchParams.get("doctor"), date=url.searchParams.get("date");
     const path=url.pathname.slice("/api/assistant/".length);
     const body=["PUT","POST"].includes(req.method)?await input(req):{};
     const data=transaction(()=>{
-      if(!assigned.all(actor).some(r=>r.doctor===doctor))fail(403,"Bác sĩ ngoài phạm vi phân công.");
-      if(path==="busy" || path.startsWith("busy/"))return managePeriod(path,req.method,doctor,body,actor);
+      if(!directory.assistantDoctors(actor).includes(doctor))fail(403,"Bác sĩ ngoài phạm vi phân công.");
       if(!validDate(date))fail(400,"Chọn ngày trong 30 ngày tới.");
       if(req.method==="GET" && path==="schedule")return dashboard(doctor,date);
       if(req.method!=="PUT")fail(404,"Không tìm thấy thao tác.");
@@ -155,19 +153,6 @@ function coordination(db,{dateKey,validDate,practice,periods,payment}) {
       return dashboard(doctor,date);
     });
     return reply(200,data);
-  }
-  function managePeriod(path,method,doctor,body,actor){
-    const list=()=>({periods:periods.list(doctor),leadHours:periods.leadHours});
-    if(path==="busy" && method==="GET")return list();
-    if(path==="busy/preview" && method==="POST")return periods.preview(doctor,body,practice,Date.now()).summary;
-    if(path==="busy" && method==="PUT"){
-      periods.save(doctor,body,practice,actor,event);
-    }else{
-      const match=/^busy\/(\d+)$/.exec(path);
-      if(!match || method!=="DELETE")fail(404,"Không tìm thấy thao tác.");
-      periods.withdraw(doctor,match[1],actor,event);
-    }
-    return list();
   }
   async function respond(req,id,action,owner,reply,list) {
     const choice=action==="alternative"?await input(req):null;

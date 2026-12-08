@@ -5,7 +5,7 @@ export const hospitalName = "Bệnh viện Bình Dương chi nhánh Cà Mau";
 export const doctors = catalog.map(doctor => ({ ...doctor, clinic: hospitalName, bio:"", version:0, imageUrl:"" }));
 export type Doctor = (typeof doctors)[number];
 export type Page =
-  "home" | "doctors" | "appointments" | "records" | "family" | "favorites";
+  "home" | "doctors" | "appointments" | "records" | "favorites";
 export type Member = {
   id: string;
   name: string;

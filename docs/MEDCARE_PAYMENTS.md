@@ -4,8 +4,8 @@
 
 ## Chạy thử
 
-1. Cài phụ thuộc bằng `npm ci` với Node.js 22.13 trở lên. Chạy `npm run build:web`, sau đó `npm run payments:demo`. Mở [MedCare cục bộ](http://127.0.0.1:3002). Máy chủ demo tạo SQLite riêng và lịch làm việc mẫu cho bác sĩ Nguyễn Minh Châu.
-2. Đăng nhập bằng tài khoản bệnh nhân thử trong README. Chọn bác sĩ, người khám, BHYT nếu có, ngày và giờ. Bấm **Gửi yêu cầu đặt lịch**.
+1. Cài phụ thuộc bằng `npm ci` với Node.js 22.13 trở lên. Chạy `npm run build:web`, sau đó `npm run payments:demo`. Mở [MedCare cục bộ](http://127.0.0.1:3002). Máy chủ demo tạo SQLite riêng và lịch làm việc mẫu cho bác sĩ Nguyễn Hoàng Gia.
+2. Đăng nhập bằng tài khoản bệnh nhân thử trong README. Chọn bác sĩ, ngày và giờ khám cho bản thân. Bấm **Gửi yêu cầu đặt lịch**.
 3. Trong một phiên khác, trợ lý của bác sĩ mở **Chờ xác nhận**, kiểm tra lịch và duyệt. Bệnh nhân nhận thông báo, mở chi tiết lịch và chọn **Mở thanh toán mô phỏng**.
 4. Thử lần lượt **Giả lập thanh toán thất bại**, **Thử thanh toán lại**, **Hủy thanh toán** và cuối cùng **Thanh toán thành công (Demo)**. Mỗi lần mở lại sau một kết quả sẽ có mã giao dịch mới. Xem **Lịch hẹn → Lịch sử giao dịch**.
 5. Để thử hết hạn, duyệt một lịch khác rồi chờ 15 phút. Backend kiểm tra hạn theo giờ máy chủ trước khi phục vụ API và dọn lịch định kỳ mỗi 30 giây. Khung giờ đã giải phóng có thể đặt lại nếu vẫn mở và đủ nhân lực.
@@ -16,7 +16,7 @@ Mức cọc mặc định là 150.000 VNĐ. Quản trị viên vào **/admin →
 
 Bệnh nhân hủy trước giờ khám được hoàn toàn bộ cọc mô phỏng. Theo mặc định, yêu cầu gửi trong vòng 24 giờ trước giờ khám cần trợ lý duyệt. Ngoài khoảng đó, hệ thống hủy lịch và ghi nhận khoản chờ hoàn ngay. Trợ lý được phân công hoặc quản trị viên xác nhận hoàn mô phỏng. Hủy một lần thanh toán trong thời hạn giữ chỗ vẫn cho phép thử lại.
 
-Sau khi bác sĩ lưu kết quả khám, quản trị viên mở giao dịch đã thu và nhập tổng chi phí, số tiền BHYT chi trả và mã đối chiếu quyền lợi đã xác minh. Việc xác minh trong đồ án được thực hiện thủ công. Hệ thống trừ BHYT trước, trừ cọc vào phần bệnh nhân phải trả, sau đó ghi số dư cần hoàn hoặc số tiền còn thiếu. Ví dụ, chi phí 500.000 VNĐ, BHYT chi trả 420.000 VNĐ, cọc 150.000 VNĐ thì bệnh nhân còn phải trả 0 VNĐ và được hoàn 70.000 VNĐ.
+Với các lịch cũ đã khai BHYT, sau khi bác sĩ lưu kết quả khám, quản trị viên mở giao dịch đã thu và nhập tổng chi phí, số tiền BHYT chi trả và mã đối chiếu quyền lợi đã xác minh. Việc xác minh trong đồ án được thực hiện thủ công. Hệ thống trừ BHYT trước, trừ cọc vào phần bệnh nhân phải trả, sau đó ghi số dư cần hoàn hoặc số tiền còn thiếu. Ví dụ, chi phí 500.000 VNĐ, BHYT chi trả 420.000 VNĐ, cọc 150.000 VNĐ thì bệnh nhân còn phải trả 0 VNĐ và được hoàn 70.000 VNĐ.
 
 ## Dữ liệu SQLite
 

@@ -17,7 +17,6 @@ function busyPeriods(db,{dateKey,validDate}){
     CREATE INDEX IF NOT EXISTS impacts_by_visit ON busy_impacts(appointment);
     CREATE TABLE IF NOT EXISTS decline_reasons(appointment TEXT PRIMARY KEY,reason TEXT NOT NULL);`);
   const byDay=db.prepare("SELECT startTime,endTime FROM busy_periods WHERE doctor=? AND date=? AND withdrawn=0");
-  const active=db.prepare("SELECT id,date,startTime,endTime FROM busy_periods WHERE doctor=? AND withdrawn=0 AND date>=? ORDER BY date,startTime,id");
   function blocks(doctor,date){
     const ranges=byDay.all(doctor,date).map(r=>[instant(date,r.startTime),instant(date,r.endTime)]);
     return time=>{
@@ -66,14 +65,6 @@ function busyPeriods(db,{dateKey,validDate}){
     for(const v of visits)add.run(id,v.id,Number(v.urgent));
     event.run(actor,"busy",String(id));
   }
-  function withdraw(doctor,id,actor,event){
-    const found=db.prepare("SELECT withdrawn FROM busy_periods WHERE doctor=? AND id=?").get(doctor,id);
-    if(!found)reject(404,"Không tìm thấy báo bận của bạn.");
-    if(!found.withdrawn){
-      db.prepare("UPDATE busy_periods SET withdrawn=1 WHERE id=?").run(id);
-      event.run(actor,"withdraw-busy",String(id));
-    }
-  }
   function migrateLegacy(){
     // Chỉ nhập một lần. Giữ khóa cũ trong closed_hours vì bảng cũ không lưu nguồn khóa.
     const rows=db.prepare(`SELECT r.* FROM busy_requests r WHERE r.date>=? AND NOT EXISTS(
@@ -91,6 +82,6 @@ function busyPeriods(db,{dateKey,validDate}){
       }
     }
   }
-  return {blocks,flags,preview,save,withdraw,migrateLegacy,list:doctor=>active.all(doctor,dateKey()),leadHours};
+  return {blocks,flags,preview,save,migrateLegacy};
 }
 module.exports={busyPeriods};

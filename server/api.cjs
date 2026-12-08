@@ -52,7 +52,7 @@ function createApi(filename, adminConfig = {email:process.env.MEDCARE_PROFILE_AD
   const directory=doctorDirectory(db,practice);
   const payment=require("./payments.cjs").payments(db,v=>canConfirmPayment(v));
   const roster=require('./roster.cjs').roster(db,{directory,periods,dateKey,validDate});
-  const flow=require("./coordination.cjs").coordination(db,{dateKey,validDate,practice,periods,payment});
+  const flow=require("./coordination.cjs").coordination(db,{dateKey,validDate,practice,periods,payment,directory});
   const list=owner=>practice.list(owner).map(v=>({...v,payment:payment.info(v),...practice.impact(v),declineReason:v.status==="declined"?db.prepare("SELECT reason FROM decline_reasons WHERE appointment=?").get(v.id)?.reason:undefined,proposal:flow.pending.get(v.id) ?? null}));
   db.exec("CREATE TABLE IF NOT EXISTS staffing_notice_reads(appointment TEXT PRIMARY KEY REFERENCES appointments(id),date TEXT NOT NULL,time TEXT NOT NULL)");
   function staffingNotice(owner){
@@ -248,16 +248,14 @@ function createApi(filename, adminConfig = {email:process.env.MEDCARE_PROFILE_AD
         } catch {
           return reply(400, { error: "Dữ liệu không hợp lệ." });
         }
-        const { doctor, date, time, member, request, patientName, note = "" } = body || {};
-        if(body?.insured!==undefined && typeof body.insured!=="boolean")return reply(400,{error:"Thông tin BHYT không hợp lệ."});
+        const { doctor, date, time, member = "self", request, note = "" } = body || {};
         if (typeof note !== "string" || note.length > 1000)
           return reply(400, {error:"Ghi chú không được vượt quá 1000 ký tự."});
         if (
-          (patientName!==undefined && (typeof patientName!=="string"||patientName.length>80||!patientName.trim())) ||
           !directory.active(doctor) ||
           !validDate(date) ||
           !times.includes(time) ||
-          !/^[\w-]{1,64}$/.test(member || "") ||
+          member !== "self" ||
           !/^[\w-]{8,80}$/.test(request || "")
         )
           return reply(400, { error: "Kiểm tra lại thông tin đặt lịch." });
@@ -276,8 +274,8 @@ function createApi(filename, adminConfig = {email:process.env.MEDCARE_PROFILE_AD
             db.exec("ROLLBACK");return reply(409,{error:"Tiền cọc đã thay đổi. Vui lòng kiểm tra lại trước khi gửi."});
           }
           db.prepare("INSERT INTO appointments VALUES(?,?,?,?,?,?,?,?)").run(id,owner,doctor,date,time,member,"pending",request);
-          payment.reserve(id,body.insured===true);
-          if(patientName)db.prepare("INSERT INTO appointment_people VALUES(?,?)").run(id,patientName.trim());
+          payment.reserve(id);
+          db.prepare("INSERT INTO appointment_people(appointment,name) SELECT ?,name FROM accounts WHERE id=?").run(id,owner);
           if (note.trim()) db.prepare("INSERT INTO appointment_notes VALUES(?,?)").run(id,note.trim());
           db.exec("COMMIT");
         } catch(err){

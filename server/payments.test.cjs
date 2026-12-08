@@ -117,6 +117,9 @@ test("Mock deposits through the patient, assistant and admin APIs",async t=>{
   await t.test("verified insurance precedes deposit offset, excess refund and remaining charge",async()=>{
     for(const [time,insured,total,covered,balance,excess] of [["14:00",true,500000,420000,0,100000],["13:30",false,300000,0,120000,0]]){
       const visit=await book(time,{insured},a,dateKey());
+      assert.equal(visit.payment.insured,false);
+      // Exercise settlement of an insured order saved before self-service insurance was removed.
+      if(insured)db.prepare("UPDATE deposit_orders SET insured=1 WHERE appointment=?").run(visit.id);
       await approve(visit);const session=await start(visit);await resolve(visit,session,"success");
       const path="admin/payments/"+session.ref+"/settle",bill={total,covered,verification:insured?"demo-verified":""};
       await call(path,admin,"POST",bill,409);

@@ -5,18 +5,18 @@
 | Vai trò | Phạm vi và thao tác |
 |---|---|
 | Bệnh nhân | Gửi yêu cầu cho bản thân hoặc người thân, hủy lịch tương lai theo chính sách đặt cọc, đồng ý hoặc từ chối đề nghị của lịch thuộc tài khoản. Xem kết quả và đơn qua sổ y bạ đã mở khóa. |
-| Trợ lý | Chọn bác sĩ trong danh sách được phân công. Xem tên người khám, liên hệ tài khoản đặt lịch nếu có, mã hẹn, ngày giờ, trạng thái và nội dung điều phối. Duyệt, từ chối, ghi vắng, đóng/mở giờ và xử lý báo bận. |
+| Trợ lý | Chọn bác sĩ đang hoạt động trong khoa phụ trách. Xem tên người khám, liên hệ tài khoản đặt lịch nếu có, mã hẹn, ngày giờ, trạng thái và nội dung điều phối. Duyệt, từ chối, ghi vắng, đóng/mở giờ và điều phối ca làm việc. |
 | Bác sĩ | Xem lịch của mình, trao đổi với bệnh nhân, ghi chú chuyên môn, bắt đầu khám, xác nhận kết quả và đơn, báo bằng lời cho trợ lý khi cần điều chỉnh lịch. |
 
-Máy chủ xác định danh tính từ token phiên. Bảng `doctor_accounts` liên kết bác sĩ với hồ sơ. `assistant_accounts` xác định vai trò trợ lý kể cả khi chưa có phân công. `assistant_assignments(account,doctor,active)` giới hạn từng bác sĩ. Người vận hành cấp phân công qua seed hoặc SQLite trong môi trường phát triển. Đăng ký thông thường tạo tài khoản bệnh nhân. API điều phối chọn các trường cần thiết ở máy chủ. API bệnh án, đơn, chat và ghi kết quả kiểm tra quyền riêng.
+Máy chủ xác định danh tính từ token phiên. Bảng `doctor_accounts` liên kết bác sĩ với hồ sơ. `assistant_accounts` xác định vai trò trợ lý kể cả khi chưa có phân công. `assistant_specialties(account,specialty)` xác định khoa phụ trách. Máy chủ đối chiếu chuyên khoa hiện tại của bác sĩ mỗi khi truy cập lịch hoặc điều phối ca. Người vận hành cấp phân công qua seed hoặc SQLite trong môi trường phát triển. Đăng ký thông thường tạo tài khoản bệnh nhân. API điều phối chọn các trường cần thiết ở máy chủ. API bệnh án, đơn, chat và ghi kết quả kiểm tra quyền riêng.
 
 ## Lịch và trạng thái
 
-Lịch mẫu dùng chung cấu hình trong `server/working-hours.cjs`, mỗi ngày 08:00–11:00 và 13:30–16:30 theo UTC+7. Một lượt 30 phút, sức chứa một người. Các mốc bắt đầu cố định loại trừ giờ nghỉ. Nếu có thỏa thuận riêng, người vận hành cấu hình bảng `agreed_work_periods(doctor,weekday,first_slot,last_slot)`. Các khoảng khai báo thay lịch mặc định cho đúng bác sĩ và thứ (Chủ nhật bằng 0). Hai đầu là giờ bắt đầu lượt khám, tính cả hai đầu. Trợ lý chỉ thay đổi việc nhận lịch tại các mốc này trong 30 ngày tới. Đóng giờ có lịch giữ nguyên cuộc hẹn và đưa lịch đang chờ hoặc đã xác nhận vào mục **Cần xử lý**. Sau khi bác sĩ báo bằng lời, trợ lý chọn bác sĩ được phân công rồi mở **Giờ bác sĩ bận**, chọn ngày, giờ bắt đầu và kết thúc theo UTC+7 rồi bấm **Xem tác động**. Máy chủ đếm lịch chờ, lịch đã xác nhận và trả lịch gần nhất. Khi một lịch đã xác nhận chưa bắt đầu còn dưới 24 giờ, trợ lý chọn **Ghi nhận giờ bận khẩn**. Đúng 24 giờ vẫn là báo thường. Đổi ngưỡng qua `MEDCARE_BUSY_NOTICE_HOURS` trước khi khởi động API.
+Lịch mẫu dùng chung cấu hình trong `server/working-hours.cjs`, mỗi ngày 08:00–11:00 và 13:30–16:30 theo UTC+7. Một lượt 30 phút, sức chứa một người. Các mốc bắt đầu cố định loại trừ giờ nghỉ. Nếu có thỏa thuận riêng, người vận hành cấu hình bảng `agreed_work_periods(doctor,weekday,first_slot,last_slot)`. Các khoảng khai báo thay lịch mặc định cho đúng bác sĩ và thứ (Chủ nhật bằng 0). Hai đầu là giờ bắt đầu lượt khám, tính cả hai đầu. Trợ lý chỉ thay đổi việc nhận lịch tại các mốc này trong 30 ngày tới. Đóng giờ có lịch giữ nguyên cuộc hẹn và đưa lịch đang chờ hoặc đã xác nhận vào mục **Cần xử lý**.
 
 Khi lưu, mọi lượt khám giao với khoảng bận đều ngừng nhận đặt mới và duyệt lịch cũ. Lịch bắt đầu đúng giờ kết thúc của khoảng bận vẫn có thể nhận. Bệnh nhân có lịch đã xác nhận thấy thông báo trong ứng dụng. Trợ lý xem lịch khẩn đầu hàng **Cần xử lý**, đề nghị giờ khác hoặc từ chối lịch chờ kèm lý do gửi bệnh nhân. Trợ lý ghi lý do điều phối gửi bệnh nhân ngay trên đề nghị đổi giờ.
 
-Trợ lý chọn **Rút báo bận** cho từng khoảng. Máy chủ giữ mọi khóa khác và giờ khám mà bệnh nhân đã đồng ý chuyển tới. Migration nhập các báo bận cũ còn hiệu lực. Bảng khóa cũ không ghi nguồn, nên khóa đã tồn tại trong `closed_hours` được giữ để trợ lý kiểm tra trước khi mở lại.
+Các khoảng bận đã ghi nhận trước khi nâng cấp tiếp tục khóa những lượt khám liên quan đến hết khoảng bận.
 
 | Từ | Sang | Người thực hiện và điều kiện |
 |---|---|---|
@@ -57,12 +57,12 @@ Giữ nguyên thư mục dữ liệu để chạy lại seed. Seed giữ nguyên
 |---|---|---|
 | Bệnh nhân | benhnhan@example.test | benhnhan123 |
 | Trợ lý của A | troly@example.test | troly1234 |
-| Bác sĩ A | hoanggia@example.test | medcare-local-demo |
-| Bác sĩ B | ducanh@example.test | ducanh123 |
+| Bác sĩ A | gia@xample.test | gia123 |
+| Bác sĩ B | toan@xample.test | toan123 |
 
 Nếu đã bật xoay mật khẩu bác sĩ A, dùng mật khẩu do quản trị viên cấp. Mở [MedCare cục bộ](http://localhost:3001) trong ba hồ sơ trình duyệt riêng hoặc lần lượt đăng xuất để chuyển vai trò.
 
-1. Bệnh nhân chọn Nguyễn Minh Châu, một giờ còn mở hôm nay và gửi yêu cầu. Ghi lại ngày, giờ và người khám.
+1. Bệnh nhân chọn Nguyễn Hoàng Gia, một giờ còn mở hôm nay và gửi yêu cầu. Ghi lại ngày, giờ và người khám.
 2. Trợ lý mở **Chờ xác nhận**, chọn đúng lịch và xác nhận. Để thử đổi giờ, gửi đề nghị, chuyển về bệnh nhân, làm mới **Lịch hẹn** và phản hồi. Kiểm tra giờ thực tế sau khi đồng ý hoặc từ chối.
 3. Bệnh nhân mở chi tiết lịch và đặt cọc mô phỏng sau khi trợ lý duyệt. Bác sĩ mở lịch đã xác nhận của người khám trong ngày, chọn **Bắt đầu khám**, nhập kết quả, điền đơn mẫu rồi xác nhận hoàn tất.
 4. Bệnh nhân làm mới **Lịch hẹn**, mở thông báo và vào **Đã khám → Xem kết quả trong sổ y bạ**. Mở khóa sổ để kiểm tra kết quả và đơn.

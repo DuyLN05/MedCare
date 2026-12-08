@@ -72,6 +72,11 @@ function doctorDirectory(db, practice) {
       if (data.image===null) db.prepare("DELETE FROM doctor_portraits WHERE doctor=?").run(doctor);
     });
   }
-  return {active,list,photo,mutate,specialties,titles};
+  const assigned=db.prepare("SELECT specialty FROM assistant_specialties WHERE account=?");
+  function assistantDoctors(account,doctors=list()){
+    const departments=new Set(assigned.all(account).map(row=>row.specialty));
+    return doctors.filter(d=>departments.has(d.specialty)).map(d=>d.id);
+  }
+  return {active,list,photo,mutate,specialties,titles,assistantDoctors};
 }
 module.exports={doctorDirectory};

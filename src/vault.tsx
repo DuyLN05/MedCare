@@ -122,8 +122,7 @@ export function Vault({
   const [records, setRecords] = useState<HealthRecord[]>([]),
     [kind, setKind] = useState<string>(
       action === "rx" ? "Đơn thuốc" : "Tất cả",
-    ),
-    [member, setMember] = useState("all");
+    );
   const [pin, setPin] = useState(""),
     [repeat, setRepeat] = useState(""),
     [error, setError] = useState(""),
@@ -182,7 +181,7 @@ export function Vault({
     setSelected(null);
     setDraft({
       id: ident(),
-      member: member === "all" ? "self" : member,
+      member: "self",
       kind: type,
       title: "",
       date: keyOfDay(),
@@ -353,7 +352,6 @@ export function Vault({
       setRecords(list);
       if (draft) {
         if (kind !== "Tất cả") setKind(draft.kind);
-        if (member !== "all") setMember(draft.member);
       }
       setDraft(null);
       setSelected(null);
@@ -472,8 +470,7 @@ export function Vault({
   const filtered = records
     .filter(
       (r) =>
-        (kind === "Tất cả" || r.kind === kind) &&
-        (member === "all" || r.member === member),
+        kind === "Tất cả" || r.kind === kind,
     )
     .sort((a, b) => b.date.localeCompare(a.date));
   return (
@@ -510,21 +507,6 @@ export function Vault({
               label={k}
               selected={kind === k}
               onPress={() => setKind(k)}
-            />
-          ))}
-        </View>
-        <View style={[row, { gap: 7, flexWrap: "wrap" }]}>
-          <Chip
-            label="Cả gia đình"
-            selected={member === "all"}
-            onPress={() => setMember("all")}
-          />
-          {members.map((m) => (
-            <Chip
-              key={m.id}
-              label={m.name}
-              selected={member === m.id}
-              onPress={() => setMember(m.id)}
             />
           ))}
         </View>
@@ -666,17 +648,6 @@ export function Vault({
                 label={k}
                 selected={draft.kind === k}
                 onPress={() => setDraft({ ...draft, kind: k })}
-              />
-            ))}
-          </View>
-          <T bold={500}>Thành viên</T>
-          <View style={[row, { gap: 6, flexWrap: "wrap" }]}>
-            {members.map((m) => (
-              <Chip
-                key={m.id}
-                label={m.name}
-                selected={draft.member === m.id}
-                onPress={() => setDraft({ ...draft, member: m.id })}
               />
             ))}
           </View>

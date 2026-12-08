@@ -8,7 +8,7 @@ const { once } = require("node:events");
 const { chromium } = require(process.env.MEDCARE_PLAYWRIGHT || "playwright");
 const { dateKey } = require("../server/api.cjs");
 
-test("Patient booking retry, family records, offline unlock and account switch", {timeout: 100000}, async t => {
+test("Patient booking retry, personal records, offline unlock and account switch", {timeout: 100000}, async t => {
   const dataDir = mkdtempSync(join(tmpdir(), "medcare-browser-"));
   require("./test-work-hours.cjs").fileFixture(join(dataDir,"booking.sqlite"));
   const server = spawn(process.execPath, ["server/start.cjs"], {
@@ -39,13 +39,7 @@ test("Patient booking retry, family records, offline unlock and account switch",
   const registration = p.waitForRequest(r => r.url() === url + "/api/auth/register");
   await click("Tạo tài khoản");
   assert.equal((await registration).postDataJSON().email, email);
-  await click("Tài khoản cá nhân");
-  await click("Hồ sơ gia đình");
-  await click("Thêm thành viên");
-  await field("Họ và tên").fill("Thành viên thử");
-  await field("Năm sinh").fill("2001");
-  await click("Lưu thành viên");
-  await text("Thành viên thử").waitFor();
+  assert.equal(await button("Hồ sơ gia đình").count(), 0);
   await click("Bác sĩ");
   await text("60 bác sĩ phù hợp").waitFor();
   await click("Lọc");
@@ -61,7 +55,7 @@ test("Patient booking retry, family records, offline unlock and account switch",
   await field("Tìm bác sĩ").fill("nguyen thanh tung");
   await text("1 bác sĩ phù hợp").waitFor();
   await click("Đặt lịch");
-  await click("Thành viên thử");
+  assert.equal(await button("Người khám có BHYT").count(), 0);
   const [, month, day] = dateKey(1).split("-");
   await p.getByRole("button",{name:new RegExp(day+"/"+month+"$")}).click();
   await click("08:00");
@@ -86,7 +80,7 @@ test("Patient booking retry, family records, offline unlock and account switch",
   await click("Thử lại yêu cầu vừa gửi");
   await text("Đã gửi yêu cầu đặt lịch").waitFor();
   await click("Xem lịch hẹn của tôi");
-  const visit = p.getByRole("button",{name:/Nguyễn Thanh Tùng.*Thành viên thử/});
+  const visit = p.getByRole("button",{name:/Nguyễn Thanh Tùng.*Người thử email/});
   assert.equal(await visit.count(), 1);
   await visit.click();
   await click("Hủy lịch hẹn");
@@ -98,29 +92,25 @@ test("Patient booking retry, family records, offline unlock and account switch",
   await field("Nhập lại mã PIN").fill("738204");
   await click("Tạo mã PIN và mở sổ");
   await click("Đơn thuốc");
-  await click("Thành viên thử");
   await click("Thêm hồ sơ");
-  await field("Tên hồ sơ").fill("Đơn thử của mẹ");
+  await field("Tên hồ sơ").fill("Đơn thuốc thử");
   await field("Tên thuốc và cách dùng theo đơn").fill("Nội dung chép từ đơn thử");
   const chooser = p.waitForEvent("filechooser");
   await click("Chọn ảnh");
   await (await chooser).setFiles("assets/icon.png");
   await text("Bỏ ảnh").waitFor();
   await click("Lưu hồ sơ");
-  await text("Đơn thử của mẹ").waitFor();
+  await text("Đơn thuốc thử").waitFor();
   await p.evaluate(() => navigator.serviceWorker.ready);
   await ctx.setOffline(true);
   await p.reload();
   await field("Mã PIN").fill("000000");
   await click("Mở khóa");
   await text("Mã PIN chưa đúng hoặc dữ liệu không đọc được.").waitFor();
-  assert.equal(await text("Đơn thử của mẹ").count(), 0);
+  assert.equal(await text("Đơn thuốc thử").count(), 0);
   await field("Mã PIN").fill("738204");
   await click("Mở khóa");
-  await click("Người thử email");
-  assert.equal(await text("Đơn thử của mẹ").count(), 0);
-  await click("Thành viên thử");
-  await text("Đơn thử của mẹ").click();
+  await text("Đơn thuốc thử").click();
   await text("Nội dung chép từ đơn thử").waitFor();
   await p.waitForFunction(() => Array.from(document.images).some(img =>
     img.src.startsWith("data:image") && img.complete && img.naturalWidth > 0));
@@ -130,7 +120,7 @@ test("Patient booking retry, family records, offline unlock and account switch",
   await text("Nội dung chép từ đơn thử").waitFor();
   await p.keyboard.press("Escape");
   await click("Khóa sổ");
-  assert.equal(await text("Đơn thử của mẹ").count(), 0);
+  assert.equal(await text("Đơn thuốc thử").count(), 0);
   await ctx.setOffline(false);
   await click("Tài khoản cá nhân");
   await click("Đăng xuất");
@@ -143,7 +133,7 @@ test("Patient booking retry, family records, offline unlock and account switch",
   await click("Tạo tài khoản");
   await click("Sổ y bạ");
   await field("Mã PIN mới").waitFor();
-  assert.equal(await text("Đơn thử của mẹ").count(), 0);
+  assert.equal(await text("Đơn thuốc thử").count(), 0);
   await click("Cỡ chữ");
   await click("Chữ lớn");
   await click("Xong");
@@ -190,11 +180,11 @@ test("Patient booking retry, family records, offline unlock and account switch",
   doctor.on("pageerror", err => errors.push(err.message));
   const doctorClick = name => doctor.getByRole("button",{name,exact:true}).last().click();
   await doctor.goto(url);
-  await doctor.getByLabel("Email hoặc số điện thoại",{exact:true}).fill("hoanggia@example.test");
-  await doctor.getByLabel("Mật khẩu",{exact:true}).fill("medcare-local-demo");
+  await doctor.getByLabel("Email hoặc số điện thoại",{exact:true}).fill("gia@xample.test");
+  await doctor.getByLabel("Mật khẩu",{exact:true}).fill("gia123");
   const login = doctor.waitForRequest(r => r.url() === url + "/api/auth/login");
   await doctorClick("Đăng nhập");
-  assert.equal((await login).postDataJSON().email, "hoanggia@example.test");
+  assert.equal((await login).postDataJSON().email, "gia@xample.test");
   await doctor.getByRole("button",{name:/Mở tin nhắn/}).click();
   await doctor.getByText("Chưa có bệnh nhân nào nhắn tin.",{exact:true}).waitFor();
   const demoHeaders={Authorization:"Bearer "+demoToken,"Content-Type":"application/json"};
@@ -273,7 +263,7 @@ test("Patient booking retry, family records, offline unlock and account switch",
   await click("Lịch hẹn");
   await click("Đã đọc");
   await click("Đã khám");
-  await p.getByRole("button",{name:/Nguyễn Minh Châu.*Người thử mới/}).click();
+  await p.getByRole("button",{name:/Nguyễn Hoàng Gia.*Người thử mới/}).click();
   await click("Xem kết quả trong sổ y bạ");
   await field("Mã PIN mới").fill("625731");
   await field("Nhập lại mã PIN").fill("625731");

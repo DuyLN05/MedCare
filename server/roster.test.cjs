@@ -26,15 +26,16 @@ test("staffing coordination on two API connections",async t=>{
     const value=await response.json();assert.equal(response.status,status,path+" "+JSON.stringify(value));return value;
   }
   const login=async creds=>(await call("auth/login","POST","",creds)).token;
-  const [a,b,assistant]=await Promise.all([...profiles,{email:"troly@example.test",password:"troly1234"}].map(login));
+  const [a,b,assistant]=await Promise.all([...profiles.slice(0,2),{email:"troly@example.test",password:"troly1234"}].map(login));
   const patient=(await call("auth/register","POST","",{name:"P thử",email:"p@example.test",password:"patientpass"},201)).token;
   const extra=await call("auth/register","POST","",{name:"Trợ lý hai",email:"second@example.test",password:"secondpass"},201);
   db.prepare("INSERT INTO assistant_accounts VALUES(?)").run(extra.id);
   const admin=(await call("admin/login","POST","",{email:config.email,password:"admin-test"})).token;
-  const aid=db.prepare("SELECT account FROM assistant_accounts WHERE account<>?").get(extra.id).account;
+  const aid=db.prepare("SELECT account FROM assistant_specialties WHERE specialty='Tim mạch'").get().account;
   db.prepare("INSERT INTO directory_entries VALUES('anh','Tim mạch',0)").run();
-  const assign=db.prepare("INSERT INTO assistant_assignments VALUES(?,?,1)");
-  assign.run(extra.id,"anh");
+  const assign=db.prepare("INSERT INTO assistant_specialties VALUES(?,?)");
+  assign.run(extra.id,"Tim mạch");
+  const outside=await login({email:"trolytoan@xample.test",password:"trolytoan123"});
   const day=dateKey(1),next=dateKey(2),later=dateKey(3),shift="am";
   const query=(date)=>"?date="+date+"&days=1";
   const view=(token=a,date=day,role="doctor")=>call(role+"/roster"+query(date),"GET",token);
@@ -43,6 +44,7 @@ test("staffing coordination on two API connections",async t=>{
   const book=(date,status)=>call("appointments","POST",patient,{doctor:"chau",date,time:"08:00",member:"self",request:randomUUID()},status);
   const review=(id,token=assistant,action="approve",options={},status=200,idx=0)=>call("assistant/roster","PUT",token,{id,action,...options},status,idx);
   const last=async(token,date)=>(await view(token,date)).requests.at(-1).id;
+  const legacyLeave=(doctor,date)=>Number(db.prepare("INSERT INTO roster_requests(doctor,date,shift,kind,reason,status,token) VALUES(?,?,'am','leave','Cũ','pending',?)").run(doctor,date,randomUUID()).lastInsertRowid);
   const rule=(date,min)=>call("admin/staffing","PUT",admin,{specialty:"Tim mạch",weekday:new Date(date).getUTCDay(),shift,minimum:min,target:min,active:true});
   await t.test("no volunteers: no slots, bookings or cross-role administration",async()=>{
     assert.equal((await view()).cells[0].count,0);assert.deepEqual(await slot("chau",day),[]);await book(day,409);
@@ -53,22 +55,33 @@ test("staffing coordination on two API connections",async t=>{
     await rule(day,2);const token=randomUUID();
     await ask(a,day,"work",{token});await ask(a,day,"work",{token});await ask(a,day,"work",{},409);
     await ask(b,day);const first=await last(a,day),second=await last(b,day);
-    await review(second,assistant,"approve",{},403);await review(first);
+    await review(second,outside,"approve",{},403);await review(first);
     assert.equal((await view()).requests[0].status,"ready");await book(day,409);
     await review(second,extra.token);assert.ok((await slot("chau",day))[0].available);
   });
-  await t.test("leave requests retain appointments; simultaneous approvals never cross minimum",async()=>{
+  await t.test("assistant removes an assignment below minimum and another doctor registers for the vacancy",async()=>{
     const [v]=await book(day,201);
     await call("assistant/appointments/"+v.id+"/confirm?doctor=chau&date="+day,"PUT",assistant,{});
     const ticket=await call("payments/"+v.id+"/checkout","POST",patient);
     await call("payments/"+v.id+"/resolve","POST",patient,{...ticket,outcome:"success"});
-    await ask(a,day,"leave");await ask(b,day,"leave");const ra=await last(a,day),rb=await last(b,day);
-    await review(ra);assert.equal((await view()).requests.at(-1).status,"coordination");
+    await ask(a,day,"leave",{},400);
+    const remove=async(token,id,version,status=200)=>call("assistant/roster","PUT",token,{action:"remove",doctor:id,date:day,shift,version},status);
+    const va=(await view()).cells[0].versions.chau, vb=(await view(b)).cells[0].versions.anh;
+    await remove(outside,"chau",va,403);
+    await call("doctor/roster","PUT",a,{action:"remove",doctor:"chau",date:day,shift,version:va},403);
+    await remove(assistant,"chau",va);
+    const remaining=(await view(a)).cells[0];
+    assert.equal(remaining.count,1);
+    assert.deepEqual(remaining.members,["anh"]);
+    const affected=(await call("appointments","GET",patient)).find(x=>x.id===v.id);
+    assert.ok(affected.affected);assert.equal(affected.status,"confirmed");
+    assert.equal((await slot("chau",day)).length,0);
+    await remove(extra.token,"anh",vb);
+    assert.equal((await view()).cells[0].count,0);
     await rule(day,1);
-    await Promise.all([review(ra),review(rb,extra.token,"approve",{},200,1)]);
-    assert.deepEqual(db.prepare("SELECT status FROM roster_requests WHERE id IN (?,?) ORDER BY status").all(ra,rb).map(r=>r.status),["approved","coordination"]);
-    assert.equal(db.prepare("SELECT status FROM appointments WHERE id=?").get(v.id).status,"confirmed");
-    assert.equal((await view()).cells[0].count,1);
+    await ask(b,day);await review(await last(b,day),extra.token);
+    await remove(extra.token,"anh",vb,409);
+    assert.ok((await slot("anh",day))[0].available);
   });
   await t.test("reject, revise and cancel requests; batch failures roll back",async()=>{
     await ask(a,next);await review(await last(a,next),assistant,"rejected",{feedback:"Đổi ngày"});
@@ -83,7 +96,7 @@ test("staffing coordination on two API connections",async t=>{
     await call("assistant/appointments/"+v.id+"/confirm?doctor=chau&date="+next,"PUT",assistant,{});
     const ticket=await call("payments/"+v.id+"/checkout","POST",patient);
     await call("payments/"+v.id+"/resolve","POST",patient,{...ticket,outcome:"success"});
-    await ask(a,next,"leave");
+    legacyLeave("chau",next);
     await ask(a,next,"urgent",{},409);
     const preview=()=>call("doctor/roster/preview","POST",a,{cells:[{date:next,shift}]});
     const previous=await preview();
@@ -109,8 +122,7 @@ test("staffing coordination on two API connections",async t=>{
     db.prepare("UPDATE appointments SET status='cancelled' WHERE id='conflict'").run();
     await review(u,assistant,"invite",{replacement:"anh"});await review(u);
     await call("doctor/roster","PUT",b,{id:u,action:"accepted"});
-    await review(u);assert.equal((await get()).status,"coordination");
-    await review(u,extra.token,"cover");await review(u);
+    await review(u);
     assert.equal((await get()).status,"approved");assert.ok((await slot("anh",next))[0].available);
   });
   await t.test("two-way swap exchanges official shifts with consent and legacy agreements persist",async()=>{
@@ -129,7 +141,7 @@ test("staffing coordination on two API connections",async t=>{
     const source=dateKey(5),back=dateKey(6);
     await ask(a,source);await review(await last(a,source));
     await ask(b,back);await review(await last(b,back),extra.token);
-    await ask(a,source,"leave");const id=await last(a,source);
+    const id=legacyLeave("chau",source);
     await review(id,assistant,"inviteSwap",{replacement:"anh",returnDate:back,returnShift:"am"});
     await call("doctor/roster","PUT",b,{id,action:"accepted"});await review(id,extra.token,"cover");await review(id);
     assert.equal((await view(a,source)).requests.at(-1).status,"coordination");

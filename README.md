@@ -1,14 +1,22 @@
 # MedCare — Doctor Booking & Health Record
 
-[Đăng ký ca, duyệt nghỉ, đổi ca và cấu hình định mức nhân lực](docs/MEDCARE_STAFFING.md)
-
 Đồ án **Đề tài 08 · Đặt lịch khám bệnh và sổ y bạ điện tử**, học phần *Phát triển Ứng dụng Di động — React Native & Expo Ecosystem*. Ứng dụng dùng Expo SDK 58, React Native và TypeScript, quản lý phiên đăng nhập bằng Zustand và có giao diện tiếng Việt cho Android, iOS và web.
 
-## Điều phối lịch trong bản phát triển
+## Đặt lịch và thanh toán
 
-Khi bác sĩ báo bận bằng lời, trợ lý được phân công ghi nhận khoảng bận và gửi đề nghị đổi giờ cho bệnh nhân. Trợ lý duyệt lịch, sau đó bệnh nhân có 15 phút để đặt cọc mô phỏng và xác nhận chỗ khám. Trong ngày hẹn, bác sĩ mở lịch đã xác nhận để bắt đầu khám, ghi kết quả và xác nhận đơn thuốc. Bệnh nhân phản hồi trước khi lịch được chuyển giờ. Xem [hướng dẫn ba vai trò, migration và tài khoản demo](docs/MEDCARE_ROLE_WORKFLOW.md).
+**Trợ lý xác nhận → Bệnh nhân thanh toán → Hệ thống chốt lịch.**
 
-Xem [hướng dẫn đặt cọc mô phỏng, quyết toán BHYT và hoàn cọc](docs/MEDCARE_PAYMENTS.md).
+1. Bệnh nhân đăng nhập, chọn bác sĩ và khung giờ cho bản thân rồi bấm **Gửi yêu cầu đặt lịch**. Ứng dụng lấy tên người khám từ tài khoản. Bước đặt lịch không yêu cầu khai BHYT.
+2. Trợ lý phụ trách mở **Chờ xác nhận** và bấm **Xác nhận lịch**. Từ thời điểm này, bệnh nhân có 15 phút để mở **Lịch hẹn** và đặt cọc mô phỏng.
+3. Khi thanh toán thành công, hệ thống tự động chốt lịch. Nếu giao dịch thất bại, bệnh nhân có thể thử lại trong thời gian giữ chỗ. Hết hạn, hệ thống hủy yêu cầu và giải phóng khung giờ.
+
+Trong ngày hẹn, bác sĩ mở lịch đã xác nhận để bắt đầu khám, lưu kết quả và đơn thuốc. Bệnh nhân xem lại kết quả trong sổ y bạ cá nhân. [Hướng dẫn theo vai trò](docs/MEDCARE_ROLE_WORKFLOW.md) · [Đặt cọc, quyết toán và hoàn tiền mô phỏng](docs/MEDCARE_PAYMENTS.md)
+
+## Đăng ký và gỡ ca làm việc
+
+Trợ lý phụ trách các bác sĩ đang hoạt động trong khoa được phân công. Khi bác sĩ chuyển khoa, quyền điều phối lịch chuyển sang trợ lý khoa mới. Trước khi ca bắt đầu, trợ lý mở **Điều phối lịch làm việc**, chọn ngày, bấm **Gỡ ca của** bác sĩ mình phụ trách rồi xác nhận. Vị trí vừa gỡ để trống cho đến khi bác sĩ khác đăng ký và được duyệt theo định mức nhân lực. Nếu ca đã có lịch hẹn, trợ lý mở **Cần xử lý** để liên hệ bệnh nhân và đề nghị giờ mới.
+
+Bác sĩ mở **Đăng ký lịch làm việc** để chọn ca và gửi đăng ký. Bác sĩ cũng có thể đề nghị đổi ca với đồng nghiệp hoặc báo bận đột xuất. [Hướng dẫn điều phối ca và định mức nhân lực](docs/MEDCARE_STAFFING.md)
 
 ## Quản trị bác sĩ
 
@@ -30,7 +38,7 @@ Nếu đang dùng 1.0.3, hãy cài APK 1.0.4 và chọn **Cập nhật** để g
 
 [**Tải MedCare.apk**](https://github.com/DuyLN05/MedCare/releases/latest/download/MedCare.apk) · [**Mở MedCare trên web**](https://medcare-api-production-35bb4122.up.railway.app/)
 
-Mở liên kết trên điện thoại Android và cài đặt APK. Bản này kết nối với máy chủ MedCare trên Railway. Để thử trên hai điện thoại, bệnh nhân chọn **Tạo tài khoản**, chọn bác sĩ và gửi yêu cầu đặt lịch. Trên điện thoại còn lại, bác sĩ đăng nhập bằng tài khoản được cấp rồi xác nhận yêu cầu trong **Lịch khám**. Nếu đã cài bản cũ, chọn **Cập nhật** khi Android hỏi.
+Mở liên kết trên điện thoại Android và cài đặt APK. Bản này kết nối với máy chủ MedCare trên Railway. Nếu đã cài bản cũ, chọn **Cập nhật** khi Android hỏi.
 
 Ngay sau khi gửi yêu cầu đặt lịch, bệnh nhân có thể mở **Lịch hẹn**, chọn lịch đang **Chờ trợ lý xác nhận** rồi nhấn **Nhắn tin với bác sĩ**. Hai bên cũng có thể mở biểu tượng **Tin nhắn** để trao đổi trước và sau buổi khám. Chọn **Chỉ hiện hội thoại chưa đọc** để tìm tin cần trả lời.
 
@@ -41,8 +49,13 @@ Khi khởi động qua Metro, máy chủ phát triển tự tạo các tài kho�
 | Vai trò | Email | Mật khẩu thử |
 | --- | --- | --- |
 | Bệnh nhân | `benhnhan@example.test` | `benhnhan123` |
-| Trợ lý của bác sĩ A | `troly@example.test` | `troly1234` |
-| Bác sĩ | `hoanggia@example.test` | `Mật khẩu do người quản trị cấp` |
+| Trợ lý khoa Tim mạch | `troly@example.test` | `troly1234` |
+| Trợ lý khoa Nội tổng quát | `trolytoan@xample.test` | `trolytoan123` |
+| Bác sĩ Nguyễn Hoàng Gia | `gia@xample.test` | `gia123` |
+| Bác sĩ Võ Khải Toàn | `toan@xample.test` | `toan123` |
+| Bác sĩ Lê Vủ Lực | `luc@xample.test` | `luc123` |
+| Bác sĩ Lý Nguyên Khang | `khang@xample.test` | `khang123` |
+| Bác sĩ Nguyễn Thanh Tùng (Tim mạch) | `tung@xample.test` | `tung123` |
 
 Cài Node.js từ 22.13 trở lên. Mở terminal trong thư mục chứa `package.json`.
 
@@ -69,17 +82,17 @@ Chọn **Tạo tài khoản**, nhập họ tên, điền **Email hoặc số đi
 
 Bệnh nhân đăng xuất trong mục **Cá nhân**. Trên điện thoại, bác sĩ mở **Tài khoản → Đăng xuất tài khoản**.
 
-Tại màn hình đăng nhập, **Dùng thử với dữ liệu mẫu** mở hồ sơ trình diễn của thiết bị. Nếu máy từng chạy phiên bản cũ hoặc đã dùng thử, nút này có tên **Mở hồ sơ trên thiết bị**. Lịch hẹn, thành viên và sổ y bạ cũ vẫn truy cập được tại đây. Tài khoản mới bắt đầu với hồ sơ riêng.
+Tại màn hình đăng nhập, **Dùng thử với dữ liệu mẫu** mở hồ sơ trình diễn của thiết bị. Nếu máy từng chạy phiên bản cũ hoặc đã dùng thử, nút này có tên **Mở hồ sơ trên thiết bị**. Lịch hẹn và sổ y bạ cũ vẫn truy cập được tại đây. Tài khoản mới bắt đầu với hồ sơ riêng.
 
-Chạm **Cỡ chữ** (biểu tượng **Aa** trên điện thoại), chọn **Chữ lớn** rồi **Xong**. Ứng dụng ghi nhớ lựa chọn trên thiết bị. Thanh điều hướng dưới cùng có bốn mục **Trang chủ**, **Bác sĩ**, **Lịch hẹn**, **Sổ y bạ**. Để quản lý gia đình, mở biểu tượng hồ sơ hoặc chọn **Hồ sơ gia đình** trong phần truy cập nhanh.
+Chạm **Cỡ chữ** (biểu tượng **Aa** trên điện thoại), chọn **Chữ lớn** rồi **Xong**. Ứng dụng ghi nhớ lựa chọn trên thiết bị. Thanh điều hướng dưới cùng có bốn mục **Trang chủ**, **Bác sĩ**, **Lịch hẹn**, **Sổ y bạ**.
 
 ## Trình diễn bốn chức năng bắt buộc
 
 | Chức năng | Thao tác |
 | --- | --- |
 | Tìm bác sĩ | Mở **Tìm bác sĩ**, nhập tên có dấu hoặc không dấu, chọn chuyên khoa và mức đánh giá. Chạm trái tim để lưu bác sĩ. |
-| Đặt lịch còn trống | Bệnh nhân chọn người khám, ngày, giờ và bấm **Gửi yêu cầu đặt lịch**. Khung giờ được giữ trong lúc chờ. Trợ lý phụ trách mở **Chờ xác nhận** và bấm **Xác nhận lịch**. Bệnh nhân mở **Lịch hẹn**, chọn lịch đã duyệt và đặt cọc mô phỏng trong 15 phút. |
-| Quản lý đơn thuốc gia đình | Thêm thành viên trong **Hồ sơ gia đình**. Vào **Sổ y bạ điện tử → Thêm hồ sơ → Đơn thuốc**, chọn người sở hữu rồi nhập tên thuốc và cách dùng theo đơn. Bệnh nhân có thể đính kèm ảnh khi tạo hồ sơ. Sau khi lưu, bệnh án và đơn thuốc chỉ cho xem hoặc xóa. Quy tắc này áp dụng cả ngoại tuyến và với kết quả do bác sĩ lập. Hồ sơ xét nghiệm vẫn cho phép chỉnh sửa. |
+| Đặt lịch còn trống | Bệnh nhân chọn ngày, giờ và bấm **Gửi yêu cầu đặt lịch**. Khung giờ được giữ trong lúc chờ. Trợ lý phụ trách mở **Chờ xác nhận** và bấm **Xác nhận lịch**. Bệnh nhân đặt cọc trong **Lịch hẹn** và kiểm tra trạng thái **Đã xác nhận** khi thanh toán thành công. |
+| Quản lý đơn thuốc cá nhân | Vào **Sổ y bạ điện tử → Thêm hồ sơ → Đơn thuốc** và nhập tên thuốc và cách dùng theo đơn. Bệnh nhân có thể đính kèm ảnh khi tạo hồ sơ. Sau khi lưu, bệnh án và đơn thuốc chỉ cho xem hoặc xóa. Quy tắc này áp dụng cả ngoại tuyến và với kết quả do bác sĩ lập. Hồ sơ xét nghiệm vẫn cho phép chỉnh sửa. |
 | Bệnh án ngoại tuyến | Mở khóa sổ, tạo **Bệnh án** hoặc **Xét nghiệm**. Trên điện thoại, bấm **Chụp ảnh**, cấp quyền camera, chụp và lưu. Ngắt mạng rồi mở lại hồ sơ để xem nội dung và ảnh. |
 
 Các lịch hẹn dùng múi giờ Việt Nam. Việc xác nhận và hủy lịch cần kết nối máy chủ để đồng bộ khung giờ giữa các thiết bị. Dữ liệu bác sĩ, đánh giá, tên cơ sở, hồ sơ và lịch hẹn khởi tạo đều phục vụ trình diễn. Để thử tranh chấp lịch, dùng hai thiết bị hoặc hai hồ sơ trình duyệt cùng kết nối một máy chủ.
@@ -98,9 +111,9 @@ Bản điện thoại đã cài với JavaScript đóng gói sẵn có thể kh�
 ## Dữ liệu và bảo mật
 
 - **Máy chủ đặt lịch** dùng Node.js và SQLite. Ràng buộc duy nhất trên lịch đang hiệu lực ngăn trùng bác sĩ hoặc trùng người khám trong cùng khung giờ. Mỗi yêu cầu đặt có mã riêng để có thể thử lại khi kết nối gián đoạn.
-- **Tài khoản cá nhân.** Máy chủ lưu mật khẩu đã băm bằng scrypt với salt riêng, chỉ lưu mã băm của token phiên và áp dụng hạn dùng 30 ngày. Đăng nhập cùng tài khoản trên các thiết bị cho phép xem cùng lịch hẹn. Thành viên gia đình, bác sĩ đã lưu và sổ y bạ được lưu riêng theo từng tài khoản trên mỗi thiết bị. Phiên còn hiệu lực có thể mở lại sổ ngoại tuyến. Khi đăng xuất ngoại tuyến, phiên trên máy được đóng, token trên máy chủ có thể còn hiệu lực đến khi hết hạn.
+- **Tài khoản cá nhân.** Máy chủ lưu mật khẩu đã băm bằng scrypt với salt riêng, chỉ lưu mã băm của token phiên và áp dụng hạn dùng 30 ngày. Đăng nhập cùng tài khoản trên các thiết bị cho phép xem cùng lịch hẹn. Bác sĩ đã lưu và sổ y bạ được lưu riêng theo từng tài khoản trên mỗi thiết bị. Phiên còn hiệu lực có thể mở lại sổ ngoại tuyến. Khi đăng xuất ngoại tuyến, phiên trên máy được đóng, token trên máy chủ có thể còn hiệu lực đến khi hết hạn.
 - **Điện thoại** lưu dữ liệu trong SQLite, mã hóa AES-256-GCM bằng `expo-crypto`. Khóa mã hóa nằm trong `expo-secure-store`. `expo-local-authentication` xác thực trước khi mở hồ sơ. Tệp ảnh lấy từ `expo-image-picker` được đưa vào nội dung mã hóa. [Tài liệu Expo ImagePicker](https://docs.expo.dev/versions/latest/sdk/imagepicker/)
-- **Trình duyệt** lưu sổ y bạ mã hóa trong IndexedDB. Khóa được dẫn xuất từ PIN bằng PBKDF2-SHA256 với salt ngẫu nhiên. Mỗi lần lưu dùng IV mới cho AES-GCM. Gia đình, lịch hẹn và mục yêu thích dùng kho dữ liệu giao diện riêng.
+- **Trình duyệt** lưu sổ y bạ mã hóa trong IndexedDB. Khóa được dẫn xuất từ PIN bằng PBKDF2-SHA256 với salt ngẫu nhiên. Mỗi lần lưu dùng IV mới cho AES-GCM. Lịch hẹn và mục yêu thích dùng kho dữ liệu giao diện riêng.
 - Sổ tự khóa khi rời mục hoặc đưa ứng dụng xuống nền. Khi quên PIN web, dữ liệu sổ đã mã hóa không thể khôi phục từ máy chủ. Xóa dữ liệu ứng dụng hoặc trình duyệt sẽ làm mất sổ cục bộ.
 
 ## Cấu hình máy chủ cho bản cài độc lập
@@ -130,16 +143,16 @@ Sau khi build web, chạy `node --test scripts/audit-web.test.cjs` trên máy c�
 | `src/signin.tsx`, `src/session.ts`, `server/accounts.cjs` | Đăng ký, đăng nhập và quản lý phiên tài khoản |
 | `App.tsx`, `src/dashboard.tsx` | Điều hướng, tổng quan, tìm kiếm và bộ lọc |
 | `src/booking.tsx`, `server/` | Chọn giờ, xác nhận, hủy và API đặt lịch |
-| `src/family.tsx`, `src/vault.tsx` | Thành viên, xác thực, chụp ảnh và quản lý hồ sơ |
+| `src/vault.tsx` | Xác thực, chụp ảnh và quản lý hồ sơ |
 | `src/local.ts`, `src/local.web.ts` | Mã hóa, lưu trữ native và lưu trữ web |
 | `shared/catalog.json`, `assets/` | Danh mục minh họa, chân dung và ảnh bìa |
 
 <details>
 <summary>Ảnh minh họa giao diện</summary>
 
-Bộ hình được tạo bằng ImageGen tích hợp. Ảnh bìa nằm ở `assets/booking-banner.jpg` và `assets/booking-mobile.jpg`. Bốn chân dung nằm ở `assets/doctor-1.jpg` đến `assets/doctor-4.jpg`.
+Bộ hình được tạo bằng ImageGen tích hợp. Ảnh bìa nằm ở `assets/booking-banner.jpg` và `assets/booking-mobile.jpg`. Bốn ảnh đại diện từ DS_BacSi.docx nằm ở `assets/doctor-1.jpg` đến `assets/doctor-4.jpg`.
 
-Hai mô tả hình ảnh dùng để tạo bộ minh họa là “A wide cobalt blue medical banner with a tactile 3D ivory clinical clipboard, navy stethoscope, blue cross and capsule, with quiet space for text on the left” và “A two-by-two contact sheet of four distinct Vietnamese physicians in white coats, centered realistic studio portraits on soft pastel backgrounds”.
+Mô tả dùng cho ảnh bìa là “A wide cobalt blue medical banner with a tactile 3D ivory clinical clipboard, navy stethoscope, blue cross and capsule, with quiet space for text on the left”.
 
 Ảnh màn hình đăng nhập ở `assets/family-consultation.jpg` và `assets/family-consultation-wide.jpg` dùng mô tả “An older Vietnamese woman with silver gray hair in friendly conversation with a middle-aged Vietnamese female doctor in a naturally lit clinic, realistic healthcare editorial photography.”
 

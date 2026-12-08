@@ -12,9 +12,10 @@ const dutyHours={evening:"17:00–22:00",night:"22:00–06:00 hôm sau"};
 const shiftHours={am:"08:00–11:00",pm:"13:30–16:30",...dutyHours};
 type Shift=keyof typeof shiftName;
 type Person={id:string;name:string;specialty?:string};
-type Cell={changed:string[];ended:boolean;date:string;shift:Shift;specialty:string;members:string[];count:number;minimum:number};
+type Cell={versions:Record<string,number>;removable:boolean;ended:boolean;date:string;shift:Shift;specialty:string;members:string[];count:number;minimum:number};
 const kinds={work:"Đăng ký làm việc",leave:"Xin nghỉ",urgent:"Bận đột xuất",swap:"Đổi ca với đồng nghiệp"};
-const states:Record<string,string>={pending:"Chờ duyệt",approved:"Đã duyệt",rejected:"Từ chối",adjust:"Cần điều chỉnh",cancelled:"Đã hủy",coordination:"Cần điều phối",ready:"Dự kiến · chờ đủ nhân lực"};
+const selectableKinds=["work","urgent","swap"] as const;
+const states:Record<string,string>={pending:"Chờ duyệt",approved:"Đã duyệt",rejected:"Từ chối",adjust:"Cần điều chỉnh",removed:"Đã gỡ",cancelled:"Đã hủy",coordination:"Cần điều phối",ready:"Dự kiến · chờ đủ nhân lực"};
 type Request={sourceConsent:string|null;remaining:number;minimum:number;replacementName:string|null;returnDate:string|null;returnShift:Shift|null;id:number;doctor:string;date:string;shift:Shift;kind:keyof typeof kinds;status:string;reason:string;feedback:string;candidates:Person[];replacement:string|null;consent:string|null};
 type Sheet={exchange:{doctor:string;date:string;shift:Shift}[];today:string;team:Person[];requests:Request[];cells:Cell[];colleagues:Person[];invitations:{id:number;date:string;shift:Shift;from:string;consent:string;coverActor:boolean;status:string;returnDate:string|null;returnShift:Shift|null}[]};
 type Impact={date:string;shift:Shift;pending:number;confirmed:number;nearest:string|null;version:string};
@@ -128,12 +129,12 @@ function Roster({assistant,approvals,title,close}:{assistant:boolean;approvals:b
      <T size={14} color={C.muted}>{review.shift==="evening"||review.shift==="night"?"Ca trực bệnh viện. ":""}Ca được công bố khi đủ định mức nhân lực.</T>
    </Dialog>;
  }
- if(confirm)return <Dialog title={confirm.label} onClose={()=>{if(!busy)setConfirm(null)}}><T>{review?dayText(review.date,true)+" · "+shiftName[review.shift]:confirm.method==="POST"?selection.length+" ca đã chọn":"Xác nhận phản hồi cho đề xuất này."}</T>
+ if(confirm)return <Dialog title={confirm.label} onClose={()=>{if(!busy)setConfirm(null)}}><T>{review?dayText(review.date,true)+" · "+shiftName[review.shift]:confirm.method==="POST"?selection.length+" ca đã chọn":confirm.body.action==="remove"?"Ca sẽ mở cho bác sĩ khác đăng ký. Lịch hẹn hiện có của bác sĩ được đưa vào mục Cần xử lý.":"Xác nhận phản hồi cho đề xuất này."}</T>
  {confirm.method==="POST"&&selection.map(key=>{const [date,s]=key.split("|");return <T key={key}>{dayText(date,true)} · {shiftName[s as Shift]}</T>})}
  {confirm.impacts?.map(i=><T key={i.date+i.shift}>{dayText(i.date)} · {shiftName[i.shift]}: {i.pending} lịch chờ, {i.confirmed} lịch xác nhận{i.nearest?" · Gần nhất "+i.nearest:""}</T>)}
  {kind==="urgent"&&confirm.method==="POST"&&confirm.impacts?.some(i=>i.shift==="am"||i.shift==="pm")&&<T>Báo khẩn sẽ khóa lượt đặt mới và đưa lịch hẹn bị ảnh hưởng vào hàng cần xử lý.</T>}
  <Problem message={error}/><Button label="Xác nhận" disabled={busy} onPress={commit}/><Button label="Quay lại" disabled={busy} variant="outline" onPress={()=>setConfirm(null)}/></Dialog>;
- if(review)return <Dialog title={kinds[review.kind]} onClose={()=>setReview(null)}>
+ if(review)return <Dialog title={review.status==="removed"?"Gỡ ca làm việc":kinds[review.kind]} onClose={()=>setReview(null)}>
  <T bold={700}>{name(review.doctor)} · {dayText(review.date,true)} · {shiftName[review.shift]}</T><T>{states[review.status]}</T>
  {review.returnDate&&review.returnShift&&<T>Ca làm bù: {dayText(review.returnDate,true)} · {shiftName[review.returnShift]}</T>}
  {!!review.reason&&<T>{review.reason}</T>}{!!review.feedback&&<T>{review.feedback}</T>}
@@ -164,7 +165,7 @@ function Roster({assistant,approvals,title,close}:{assistant:boolean;approvals:b
        <Button label="Làm mới yêu cầu" variant="outline" onPress={()=>refresh(n=>n+1)}/>
      </View>
      <Problem message={loadError||error}/>
-     <View style={wrap}>{([["all","Tất cả yêu cầu"],["work","Đăng ký ca"],["changes","Nghỉ và đổi ca"]] as const).map(([value,label])=><Chip key={value} label={label} selected={queueFilter===value} onPress={()=>setQueueFilter(value)}/>)}</View>
+     <View style={wrap}>{([["all","Tất cả yêu cầu"],["work","Đăng ký ca"],["changes","Thay đổi ca"]] as const).map(([value,label])=><Chip key={value} label={label} selected={queueFilter===value} onPress={()=>setQueueFilter(value)}/>)}</View>
      {!sheet&&!loadError&&<ActivityIndicator color="#14675E"/>}
      {outcome&&<View style={{backgroundColor:"#EDF6F3",padding:12,borderRadius:12}}><T bold={700}>{name(outcome.doctor)} · {states[outcome.status]}</T><T size={14}>{dayText(outcome.date,true)} · Ca {shiftName[outcome.shift].toLowerCase()}</T></View>}
      {sheet&&!loadError&&!filtered.length&&<T>{queue.length?"Không có yêu cầu trong bộ lọc này.":"Không có yêu cầu chờ xử lý."}</T>}
@@ -201,10 +202,10 @@ function Roster({assistant,approvals,title,close}:{assistant:boolean;approvals:b
  <View style={wrap}>{[{id:"",name:"Mọi bác sĩ"},...sheet.team.filter(d=>!spec||spec===d.specialty)].map(d=><Chip key={d.id} label={d.name} selected={person===d.id} onPress={()=>setPerson(d.id)}/>)}</View>
  <View style={wrap}>{["",...Object.keys(shiftName)].map(v=><Chip key={v} label={shiftName[v as Shift]||"Mọi ca"} selected={shift===v} onPress={()=>setShift(v)}/>)}</View>
  <T>{team.length} bác sĩ phụ trách · {new Set(requests.filter(r=>r.kind==="work"&&r.status!=="cancelled").map(r=>r.doctor)).size} đã đăng ký</T>
- <T>{requests.filter(r=>r.kind==="work"&&pending(r)).length} đăng ký chờ duyệt · {requests.filter(r=>r.kind!=="work"&&pending(r)).length} yêu cầu nghỉ / đổi ca</T>
+ <T>{requests.filter(r=>r.kind==="work"&&pending(r)).length} đăng ký chờ duyệt · {requests.filter(r=>r.kind!=="work"&&pending(r)).length} yêu cầu thay đổi ca</T>
  <T>{cells.filter(c=>c.count>=c.minimum).length} ca đủ · {cells.filter(c=>c.count<c.minimum).length} ca thiếu nhân lực</T></>}
  {sheet.invitations.map(r=><View key={r.id} style={[panel,{padding:12,gap:6}]}><T>Lời mời thay ca · {r.from} · {dayText(r.date)} · {shiftName[r.shift]}</T>{r.returnDate&&r.returnShift&&<T>Ca đổi lại · {dayText(r.returnDate)} · {shiftName[r.returnShift]}</T>}{r.status==="approved"?<T>Đã công bố</T>:assistant?<Button label={r.coverActor?"Đã duyệt người thay":"Duyệt người thay trong phạm vi phụ trách"} disabled={r.coverActor} onPress={()=>action("Duyệt bác sĩ thay",{id:r.id,action:"cover"})}/>:r.consent==="pending"?<View style={wrap}>{["accepted","declined"].map(a=><Button key={a} label={a==="accepted"?"Đồng ý thay ca":"Từ chối thay ca"} onPress={()=>action("Phản hồi thay ca",{id:r.id,action:a})}/>)}</View>:<T>Đã phản hồi</T>}</View>)}
- {!assistant&&<><T bold={700}>Loại yêu cầu</T><View style={wrap}>{(Object.keys(kinds) as (keyof typeof kinds)[]).map(k=><Chip key={k} label={kinds[k]} selected={kind===k} onPress={()=>{setKind(k);select([])}}/>)}</View>
+ {!assistant&&<><T bold={700}>Loại yêu cầu</T><View style={wrap}>{selectableKinds.map(k=><Chip key={k} label={kinds[k]} selected={kind===k} onPress={()=>{setKind(k);select([])}}/>)}</View>
  {kind!=="work"&&<Field label="Lý do" value={reason} onChangeText={setReason} maxLength={500}/>}
  {kind==="swap"&&<View style={wrap}>{sheet.colleagues.length===0&&<T>Chưa có đồng nghiệp cùng chuyên khoa.</T>}{sheet.colleagues.map(d=><Chip key={d.id} label={d.name} selected={replacement===d.id} onPress={()=>{setReplacement(d.id);setReturnCell("")}}/>)}</View>}</>}
  {!assistant&&kind==="swap"&&replacement!==""&&<><T bold={700}>Ca chính thức của đồng nghiệp để đổi lại</T><View style={wrap}>{sheet.exchange.filter(c=>c.doctor===replacement).map(c=><Chip key={c.date+c.shift} label={dayText(c.date)+" · "+shiftName[c.shift]} selected={returnCell===c.date+"|"+c.shift} onPress={()=>setReturnCell(c.date+"|"+c.shift)}/>)}</View>{!sheet.exchange.some(c=>c.doctor===replacement)&&<T>Đồng nghiệp chưa có lịch chính thức trong kỳ này.</T>}</>}
@@ -216,9 +217,11 @@ function Roster({assistant,approvals,title,close}:{assistant:boolean;approvals:b
  </View>}
  {[day].map(date=><View key={date} style={[panel,{padding:16,gap:12}]}><T size={17} bold={700}>Ca làm ngày {dayText(date)}</T>
  {cells.filter(c=>c.date===date).map(c=>{const key=date+"|"+c.shift,official=c.members.includes(team[0]?.id);
- return <View key={c.specialty+c.shift} style={{gap:3}}><T color={c.count<c.minimum?"#91400E":C.muted} size={14}>{assistant?c.specialty+" · ":""}{shiftName[c.shift]} · {c.count}/{c.minimum} bác sĩ · {c.count<c.minimum?"Thiếu nhân lực":"Đủ nhân lực"}</T>
+ const assignment=c.members.length?c.members.map(id=>getDoctor(id).name).join(", "):"Chưa phân công";
+ const canSelect=kind==="work"?!official&&(c.members.length===0||c.count<c.minimum):official;
+ return <View key={c.specialty+c.shift} style={{gap:3}}><T color={c.count<c.minimum?"#91400E":C.muted} size={14}>{shiftName[c.shift]} · Khoa {c.specialty} · {c.count}/{c.minimum} bác sĩ · {c.count<c.minimum?"Thiếu nhân lực":"Đủ nhân lực"}</T>
  {(c.shift==="evening"||c.shift==="night")&&<T size={14} color={C.muted}>Trực bệnh viện · {dutyHours[c.shift]}</T>}
- {assistant?<T size={14}>{c.members.filter(id=>team.some(d=>d.id===id)).map(name).join(", ")||"Chưa có phân công trong bộ lọc"}</T>:<Chip label={shiftName[c.shift]+" · "+(c.ended?"Đã kết thúc":official?"Lịch chính thức":c.changed.includes(team[0]?.id)?"Đã điều chỉnh · nghỉ":"Chưa phân công")} selected={selection.includes(key)} onPress={()=>{if(c.ended||date>dateOffset(sheet.today,30)){setError("Chọn ca trong 30 ngày tới.");return}select(old=>old.includes(key)?old.filter(k=>k!==key):kind==="swap"?[key]:[...old,key])}}/>}</View>})}</View>)}
- {requests.length>0&&<T bold={700}>Yêu cầu trong kỳ</T>}{requests.map(r=><Button key={r.id} label={dayText(r.date)+" · "+shiftName[r.shift]+" · "+(assistant?name(r.doctor)+" · ":"")+kinds[r.kind]+" · "+states[r.status]} variant={pending(r)?"soft":"outline"} onPress={()=>{setReview(r);setReplacement("");setFeedback("");setError("")}}/>)}
+ {assistant?<View style={{gap:6}}>{c.members.filter(id=>team.some(d=>d.id===id)).map(id=><View key={id} style={wrap}><T>{name(id)}</T>{c.removable&&<Button variant="outline" label={"Gỡ ca của "+name(id)} onPress={()=>action("Gỡ ca "+shiftName[c.shift].toLowerCase()+" ngày "+dayText(date)+" của "+name(id),{action:"remove",doctor:id,date,shift:c.shift,version:c.versions[id]??0})}/>}</View>)}{!c.members.some(id=>team.some(d=>d.id===id))&&<T size={14}>{c.members.length===0?"Ca trống":"Chưa có phân công trong bộ lọc"}</T>}</View>:canSelect&&!c.ended?<Chip label={shiftName[c.shift]+" · "+assignment} selected={selection.includes(key)} onPress={()=>{if(c.ended||date>dateOffset(sheet.today,30)){setError("Chọn ca trong 30 ngày tới.");return}select(old=>old.includes(key)?old.filter(k=>k!==key):kind==="swap"?[key]:[...old,key])}}/>:<T size={14}>{assignment}{c.ended?" · Đã kết thúc":""}</T>}</View>})}</View>)}
+ {requests.length>0&&<T bold={700}>Yêu cầu trong kỳ</T>}{requests.map(r=><Button key={r.id} label={dayText(r.date)+" · "+shiftName[r.shift]+" · "+(assistant?name(r.doctor)+" · ":"")+(r.status==="removed"?"Gỡ ca":kinds[r.kind])+" · "+states[r.status]} variant={pending(r)?"soft":"outline"} onPress={()=>{setReview(r);setReplacement("");setFeedback("");setError("")}}/>)}
  </>}</Dialog>
 }

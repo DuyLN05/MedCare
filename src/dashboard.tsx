@@ -6,7 +6,6 @@ import {
   ChevronRight,
   MapPin,
   Pill,
-  UsersRound,
 } from "lucide-react-native";
 import {
   Appointment,
@@ -16,7 +15,6 @@ import {
 
   isUpcoming,
   appointmentLabel,
-  Member,
   Page,
 } from "./model";
 import {
@@ -37,7 +35,6 @@ import { useReading } from "./reading";
 import { VaultAction } from "./vault";
 type Props = {
   appointments: Appointment[];
-  members: Member[];
   favorites: string[];
   toggle: (id: string) => void;
   book: (d: Doctor) => void;
@@ -74,14 +71,6 @@ export function Dashboard(p: Props) {
       bg: "#F0EBFD",
       color: "#8460C0",
       act: () => p.vault("rx"),
-    },
-    {
-      label: "Hồ sơ gia đình",
-      hint: p.members.length + " thành viên",
-      icon: UsersRound,
-      bg: "#FFF1DF",
-      color: "#B77E31",
-      act: () => p.go("family"),
     },
   ];
   const upcoming = (
