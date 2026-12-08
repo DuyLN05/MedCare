@@ -30,15 +30,12 @@ Admin có thể thêm, xem, sửa và xóa tài khoản bệnh nhân, tài kho�
 
 Dữ liệu demo lưu tại `.medcare/admin-demo/demo.sqlite`, độc lập với tài khoản trên ứng dụng và bản web công khai. Lần chạy đầu nhập danh mục bác sĩ mẫu của dự án. Máy chủ chỉ lắng nghe trên máy hiện tại và chỉ phục vụ các mục quản trị trên.
 
-## Tải APK cho Android
+## Dùng MedCare trên web và Android
 
-Bản Android [**MedCare 1.0.4**](https://github.com/DuyLN05/MedCare/releases/tag/android-v1.0.4) bổ sung xem ảnh chat toàn màn hình và điều chỉnh ô nhập khi mở bàn phím.
+- **Web** · [Mở MedCare trên Railway](https://medcare-api-production-35bb4122.up.railway.app/)
+- **Android** · [Tải trực tiếp MedCare Demo 1.0.6 (.apk)](https://expo.dev/artifacts/eas/vRrliO79Hb_wsQ2C1PfY_qFL-H5N4Li1aSaQ7pE-cps.apk)
 
-Nếu đang dùng 1.0.3, hãy cài APK 1.0.4 và chọn **Cập nhật** để giữ dữ liệu trên điện thoại. Từ 1.0.4, ứng dụng kiểm tra bản cập nhật tương thích khi mở có mạng và có thể áp dụng ở lần mở tiếp theo.
-
-[**Tải MedCare.apk**](https://github.com/DuyLN05/MedCare/releases/latest/download/MedCare.apk) · [**Mở MedCare trên web**](https://medcare-api-production-35bb4122.up.railway.app/)
-
-Mở liên kết trên điện thoại Android và cài đặt APK. Bản này kết nối với máy chủ MedCare trên Railway. Nếu đã cài bản cũ, chọn **Cập nhật** khi Android hỏi.
+Trên Android, mở tệp APK vừa tải và chọn **Cài đặt** hoặc **Cập nhật** nếu đã có MedCare Demo. Bản web và APK cùng kết nối với máy chủ Railway.
 
 Ngay sau khi gửi yêu cầu đặt lịch, bệnh nhân có thể mở **Lịch hẹn**, chọn lịch đang **Chờ trợ lý xác nhận** rồi nhấn **Nhắn tin với bác sĩ**. Hai bên cũng có thể mở biểu tượng **Tin nhắn** để trao đổi trước và sau buổi khám. Chọn **Chỉ hiện hội thoại chưa đọc** để tìm tin cần trả lời.
 
