@@ -6,12 +6,12 @@ import {SafeAreaView} from "react-native-safe-area-context";
 import {useApi} from "./api";
 import {useAccount} from "./session";
 import {useDirectory} from "./directory";
-import {Appointment,money,paymentLabels,WorkingHour,appointmentLabel,dayText,dayLong,folded,keyOfDay} from "./model";
+import {Appointment,money,paymentLabels,WorkingHour,appointmentLabel,dayText,dayLong,folded,keyOfDay,queueText} from "./model";
 import {Avatar,Brand,Button,C,Dialog,Field,Problem,ReadingControl,T,Tap,panel,row} from "./ui";
 import {useReading} from "./reading";
 import {SlotPicker} from "./slot-picker";
 
-type Visit=Pick<Appointment,"id"|"doctor"|"patientName"|"payment"|"date"|"time"|"status"|"proposal"|"affected"|"urgent">&{lastResponse?:{id:number;status:string;date:string;time:string};contact:string|null;closed:number;canAbsent:boolean};
+type Visit=Pick<Appointment,"id"|"doctor"|"patientName"|"payment"|"date"|"time"|"queueNumber"|"status"|"proposal"|"affected"|"urgent">&{lastResponse?:{id:number;status:string;date:string;time:string};contact:string|null;closed:number;canAbsent:boolean};
 type Schedule={visits:Visit[];hours:WorkingHour[]};
 const tabs=["Hôm nay","Chờ xác nhận","Chờ phản hồi","Cần xử lý","Chờ thanh toán","Tất cả","Khung giờ"] as const;
 const teal="#145F58",mint="#E7F3EE";
@@ -47,6 +47,7 @@ function SchedulePanel({doctor}:{doctor:string}){
  const lists={"Hôm nay":data?.visits.filter(v=>v.date===keyOfDay()),"Chờ xác nhận":data?.visits.filter(v=>v.status==="pending" && !v.proposal),"Chờ phản hồi":data?.visits.filter(v=>v.proposal),"Cần xử lý":data?.visits.filter(needsAttention),"Chờ thanh toán":data?.visits.filter(v=>v.status==="awaiting_payment"),"Tất cả":data?.visits};
  const list=tab==="Khung giờ"?undefined:lists[tab];
  const queryText=folded(search.trim());
+ const ticket=/^(?:stt\s*|so thu tu\s*)?(\d+)$/.exec(queryText);
  const filtered=list?.filter(v=>{
    if(tab!=="Tất cả" || payFilter==="Tất cả giao dịch")return true;
    const state=v.payment?.state;
@@ -54,7 +55,8 @@ function SchedulePanel({doctor}:{doctor:string}){
    if(payFilter==="Hoàn tiền")return state==="refund_pending"||state==="refunded";
    return !state || ["due","processing","failed","expired","cancelled"].includes(state);
  });
- const visible=filtered?.filter(v=>folded(v.patientName+" "+v.id).includes(queryText)).sort((a,b)=>Number(!!b.urgent)-Number(!!a.urgent));
+ const visible=filtered?.filter(v=>ticket ? v.queueNumber===Number(ticket[1]) : folded(v.patientName+" "+v.id).includes(queryText))
+   .sort((a,b)=>Number(!!b.urgent)-Number(!!a.urgent));
  return <View style={{gap:12}}>
    <View style={[panel,{padding:14,gap:12}]}>
      <View style={[row,{flexWrap:"wrap",justifyContent:"space-between",gap:8}]}>
@@ -66,7 +68,7 @@ function SchedulePanel({doctor}:{doctor:string}){
        <T size={14} color={t===tab?"white":C.muted}>{t}</T></Tap>)}</View>
      <View style={[row,{flexWrap:"wrap",gap:6}]}>{tabs.slice(4).map(t=><Tap key={t} label={t} selected={t===tab} onPress={()=>setTab(t)} style={{paddingHorizontal:12,backgroundColor:t===tab?mint:"white",borderWidth:1,borderColor:t===tab?teal:C.border,borderRadius:9}}><T size={14} bold={500} color={teal}>{t}</T></Tap>)}</View>
      {tab==="Tất cả" && <View style={[row,{gap:6,flexWrap:"wrap"}]}>{["Tất cả giao dịch","Đã thanh toán","Chưa thanh toán","Hoàn tiền"].map(label=><Button key={label} label={label} variant={label===payFilter?"soft":"outline"} onPress={()=>setPayFilter(label)}/>)}</View>}
-     {list&&<Field accessibilityLabel="Tìm lịch hẹn" placeholder="Tìm tên bệnh nhân hoặc mã hẹn" value={search} onChangeText={setSearch}/>}
+     {list&&<Field accessibilityLabel="Tìm lịch hẹn" placeholder="Tên, số thứ tự hoặc mã hẹn" value={search} onChangeText={setSearch}/>}
    </View>
    {!data&&!error&&<ActivityIndicator color={teal}/>}
    {!proposal && !decline && <Problem message={error}/>}
@@ -88,7 +90,12 @@ function SchedulePanel({doctor}:{doctor:string}){
          <T size={18} bold={700} style={{flexShrink:1}}>{v.patientName}</T>
          <View style={{backgroundColor:v.status==="pending"?"#FFF2DC":mint,borderRadius:8,paddingHorizontal:9,paddingVertical:4}}><T size={13} bold={700} color={v.status==="pending"?"#804A10":teal}>{appointmentLabel(v)}</T></View>
        </View>
-       <View style={[row,{gap:6,flexWrap:"wrap"}]}><Clock3 size={16} color={teal}/><T bold={700}>{v.time}</T><T size={14} color={C.muted}>· {dayText(v.date,true)}</T></View>
+       <View style={[row,{gap:6,flexWrap:"wrap"}]}>
+         {!!v.queueNumber && <View style={{backgroundColor:mint,borderRadius:8,paddingHorizontal:9,paddingVertical:4}}>
+           <T bold={700} color={teal}>STT {queueText(v)}</T>
+         </View>}
+         <Clock3 size={16} color={teal}/><T bold={700}>{v.time}</T><T size={14} color={C.muted}>· {dayText(v.date,true)}</T>
+       </View>
        <T size={13} color={C.muted}>{v.payment?(v.payment.simulated?"Mô phỏng · ":"")+money(v.payment.amount)+" · "+paymentLabels[v.payment.state]+(v.payment.ref?" · "+v.payment.ref:""):"Chưa thu phí trực tuyến"}</T>
        {!v.proposal && v.affected && <T bold={700}>{v.urgent?"Khẩn · ":""}{v.status==="confirmed"?"Lịch bị ảnh hưởng, đang chờ đổi giờ":"Giờ bận · Cần xử lý"}</T>}
        {!!v.closed && active && <T bold={700}>Cần điều phối · Khung giờ đã đóng</T>}

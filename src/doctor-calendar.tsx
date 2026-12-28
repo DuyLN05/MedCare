@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useState} from "react";
 import {Pressable,View,useWindowDimensions} from "react-native";
 import {CalendarDays,ChevronDown,ChevronLeft,ChevronRight,Clock3,List,Rows3} from "lucide-react-native";
-import {appointmentLabel,dayText,DoctorVisit,isUpcoming,keyOfDay} from "./model";
+import {appointmentLabel,dayText,DoctorVisit,isUpcoming,keyOfDay,queueText} from "./model";
 import {useReading} from "./reading";
 import {C,Chip,Dialog,T,Tap,panel,row} from "./ui";
 
@@ -45,10 +45,15 @@ function Month({day,dates,select}:{day:string;dates:Set<string>;select:(key:stri
 }
 function VisitCard({v,open,compact}:{v:DoctorVisit;open:(v:DoctorVisit)=>void;compact:boolean}){
   const [bg,ink]=colors[v.status];
-  return <Tap label={v.time+" · "+v.patientName+" · "+dayText(v.date,true)} onPress={()=>open(v)}
+  const number=queueText(v);
+  return <Tap label={v.time+" · "+v.patientName+" · "+dayText(v.date,true)+(number?" · Số thứ tự "+number:"")} onPress={()=>open(v)}
     style={{backgroundColor:bg,borderLeftWidth:4,borderColor:ink,borderRadius:9,paddingVertical:6,paddingHorizontal:12,gap:2,
       flexDirection:compact?"column":"row",alignItems:compact?"flex-start":"center",justifyContent:"space-between"}}>
-    <View style={[row,{gap:8,flexWrap:"wrap",flexShrink:1}]}><T size={13} bold={700} color={ink}>{v.time}</T><T bold={700} size={15}>{v.patientName}</T></View>
+    <View style={[row,{gap:8,flexWrap:"wrap",flexShrink:1}]}>
+      <T size={13} bold={700} color={ink}>{v.time}</T>
+      {!!number && <T size={13} bold={700} color={ink}>STT {number}</T>}
+      <T bold={700} size={15} style={{flexShrink:1}}>{v.patientName}</T>
+    </View>
     <T size={13} color={ink} bold={500}>{appointmentLabel(v)}</T>
   </Tap>
 }

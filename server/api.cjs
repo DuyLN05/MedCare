@@ -205,7 +205,7 @@ function createApi(filename, adminConfig = {email:process.env.MEDCARE_PROFILE_AD
           FROM clinic_visits v WHERE v.owner=? AND v.status='confirmed'), reminders AS
           (SELECT 'remind-'||(CASE WHEN remaining<=3600000 THEN 'hour' ELSE 'day' END)||'-'||id||'-'||replace(date,'-','')||replace(time,':','') AS notice,*
            FROM upcoming WHERE remaining>0 AND remaining<=86400000)
-          SELECT notice AS id,'reminder' AS kind,remaining,date,time,patientName,doctor FROM reminders
+          SELECT notice AS id,'reminder' AS kind,remaining,date,time,patientName,doctor,queueNumber FROM reminders
           WHERE NOT EXISTS(SELECT 1 FROM payment_reads r WHERE r.owner=reminders.owner AND r.notice=reminders.notice)
           ORDER BY remaining LIMIT 1`).get(Date.now(),owner);
 

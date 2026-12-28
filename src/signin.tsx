@@ -233,7 +233,7 @@ function SignIn({
             >
               <View style={{ gap: 5 }}>
                 <T heading size={wide ? 34 : 28} bold={700}>
-                  {register ? "Tạo tài khoản" : "Đăng nhập"}
+                  {register ? "Tạo tài khoản" : "Login"}
                 </T>
                 <T color={C.muted}>
                   {register
@@ -311,7 +311,7 @@ function SignIn({
                     ? "Đang xử lý…"
                     : register
                       ? "Tạo tài khoản"
-                      : "Đăng nhập"
+                      : "Login"
                 }
                 onPress={() => submit()}
                 icon={ArrowRight}

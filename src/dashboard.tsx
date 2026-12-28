@@ -13,7 +13,9 @@ import {
   Doctor,
 
 
-  isUpcoming,
+  isScheduled,
+  keyOfDay,
+  queueText,
   appointmentLabel,
   Page,
 } from "./model";
@@ -51,8 +53,9 @@ export function Dashboard(p: Props) {
   const { width, fontScale } = useWindowDimensions(),
     mobile = width < 650,
     split = width >= (large ? 1400 : 1200);
-  const next = p.appointments.find(isUpcoming),
+  const next = p.appointments.find(isScheduled),
     doc = next ? getDoctor(next.doctor) : null;
+  const today = next?.date === keyOfDay();
   const textFirst = mobile && (large || fontScale > 1.25);
   const heroHeight = mobile ? 170 : 216;
   const shortcuts = [
@@ -85,7 +88,7 @@ export function Dashboard(p: Props) {
           }}
         />
         <T bold={700} size={17}>
-          Lịch hẹn sắp tới
+          {today ? "Lịch hẹn hôm nay" : "Lịch hẹn sắp tới"}
         </T>
       </View>
       {next && doc ? (
@@ -123,6 +126,7 @@ export function Dashboard(p: Props) {
               <T bold={700} size={13}>
                 {dayLong(next.date).split(",")[0]} · {next.time}
               </T>
+              {!!next.queueNumber && <T bold={700} size={17} color={C.deep}>Số thứ tự {queueText(next)}</T>}
               <Badge label={appointmentLabel(next)} dot />
             </View>
           </View>
@@ -201,6 +205,7 @@ export function Dashboard(p: Props) {
   );
   return (
     <View style={{ gap: mobile ? 20 : 24 }}>
+      {!split && today && upcoming}
       <View
         style={{
           minHeight: heroHeight,
@@ -313,7 +318,7 @@ export function Dashboard(p: Props) {
               ))}
             </View>
           </View>
-          {!split && upcoming}
+          {!split && !today && upcoming}
           <View>
             <Section
               title="Bác sĩ nổi bật"

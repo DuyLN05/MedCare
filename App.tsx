@@ -55,7 +55,8 @@ import {
 
   folded,
 
-  isUpcoming,
+  isScheduled,
+  queueText,
   appointmentLabel,
   keyOfDay,
   Member,
@@ -119,7 +120,7 @@ type AppointmentNotice = {
   patientName: string;
   date: string;
   time: string;
-} & ({kind: "affected" | "confirmed" | "awaiting_payment";appointment?:string} | {kind:"payment";event:string;amount:number;ref:string} | {kind:"reminder";remaining:number} | {kind:"declined";reason?:string|null} | {kind:"completed";appointment:string} | {kind: "rescheduled"; previousDate: string; previousTime: string}
+} & ({kind: "affected" | "confirmed" | "awaiting_payment";appointment?:string} | {kind:"payment";event:string;amount:number;ref:string} | {kind:"reminder";remaining:number;queueNumber?:number} | {kind:"declined";reason?:string|null} | {kind:"completed";appointment:string} | {kind: "rescheduled"; previousDate: string; previousTime: string}
   | {kind:"proposal";proposalId:number;previousDate:string;previousTime:string;reason:string});
 
 function Shell() {
@@ -329,7 +330,7 @@ function Shell() {
       .then(() => writeKV(scoped(session, "favorites"), JSON.stringify(next)))
       .catch(() => setWarning("Chưa thể lưu danh sách bác sĩ yêu thích."));
   }
-  const upcoming = appointments.filter(isUpcoming),
+  const upcoming = appointments.filter(isScheduled),
     self = members.find((m) => m.id === "self") || initialMembers[0],
     route = routes.find((r) => r.id === page)!;
   function link(r: (typeof routes)[number]) {
@@ -392,10 +393,10 @@ function Shell() {
   const completedVisits = useMemo(() => appointments.filter(a => a.status === "completed"), [appointments]);
   const visibleAppointments = appointments.filter((a) =>
     listTab === "Sắp tới"
-      ? isUpcoming(a)
+      ? isScheduled(a)
       : listTab === "Đang khám" ? a.status==="in_progress" : listTab === "Vắng mặt" ? a.status==="absent" : listTab === "Đã từ chối" ? a.status==="declined" : listTab === "Đã khám" ? a.status==="completed" : listTab === "Đã hủy"
         ? a.status === "cancelled"
-        : (a.status === "confirmed" || a.status === "pending") && !isUpcoming(a),
+        : (a.status === "confirmed" || a.status === "pending") && !isScheduled(a),
   );
   const appointmentsByDay = new Map<string, Appointment[]>();
   for (const visit of visibleAppointments) {
@@ -616,7 +617,7 @@ function Shell() {
               {appointments.filter(v=>v.proposal).map(v=><Button key={v.id} variant="outline" label={"Xem đề nghị đổi giờ · "+v.time+" · "+dayText(v.date)} onPress={()=>setDetails(v)}/>)}
               {notice?.kind==="reminder" && <View style={[panel,{padding:14,gap:6,backgroundColor:C.pale}]}>
                 <T bold={700}>{notice.remaining<=3600000?"Lịch khám trong một giờ tới":"Lịch khám trong 24 giờ tới"}</T>
-                <T>{notice.patientName} · {getDoctor(notice.doctor).name} · {notice.time} · {dayText(notice.date,true)}</T>
+                <T>{notice.patientName} · {getDoctor(notice.doctor).name} · {notice.time} · {dayText(notice.date,true)}{notice.queueNumber ? " · STT "+queueText(notice) : ""}</T>
                 <Button variant="outline" label="Đã xem nhắc lịch" disabled={noticeBusy} onPress={acknowledgeNotice}/>
                 <Problem message={noticeError}/>
               </View>}
@@ -772,14 +773,18 @@ function Shell() {
                         const d = getDoctor(a.doctor);
                         const patient = members.find(m=>m.id===a.member)?.name || a.patientName || "Người thân";
                         const status = appointmentLabel(a);
+                        const number = queueText(a);
                         const waiting = a.proposal || a.status==="pending" || a.status==="awaiting_payment";
                         const confirmed = a.status==="confirmed" || a.status==="completed";
                         const wide = desktop && !large;
                         return <Tap key={a.id} onPress={()=>setDetails(a)}
-                          label={d.title+". "+d.name+" · "+patient+" · "+a.time+" · "+dayText(date,true)+" · "+status}
+                          label={d.title+". "+d.name+" · "+patient+" · "+a.time+" · "+dayText(date,true)+" · "+status+(number?" · Số thứ tự "+number:"")}
                           style={{padding:16,gap:12,borderTopWidth:1,borderColor:C.border,flexDirection:wide?"row":"column",alignItems:wide?"center":"stretch"}}>
                           <View style={[row,{gap:10,flexWrap:"wrap",justifyContent:"space-between"}]}>
-                            <T size={20} bold={700} color={C.deep}>{a.time}</T>
+                            <View style={{gap:4}}>
+                              <T size={20} bold={700} color={C.deep}>{a.time}</T>
+                              {!!number && <Badge label={"STT "+number} color={C.deep} bg={C.pale}/>}
+                            </View>
                             {!wide && <Badge label={status} dot color={waiting?"#81500B":confirmed?"#126455":C.muted} bg={waiting?"#FFF1D7":confirmed?"#E4F4EE":C.bg}/>}
                           </View>
                           <View style={[row,{gap:12,flex:wide?1:undefined}]}>
@@ -986,6 +991,7 @@ function Shell() {
                     {a.time} · {dayText(a.date, true)} ·{" "}
                     {getDoctor(a.doctor).name}
                   </T>
+                  {!!a.queueNumber && <T size={13} bold={700} color={C.deep}>Số thứ tự {queueText(a)}</T>}
                 </View>
                 <ChevronRight size={16} color={C.light} />
               </Tap>

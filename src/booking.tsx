@@ -28,6 +28,7 @@ import {
   ident,
   isUpcoming,
   appointmentLabel,
+  queueText,
   keyOfDay,
 } from "./model";
 import {
@@ -42,6 +43,29 @@ import {
   Tap,
   row,
 } from "./ui";
+
+function QueueTicket({ item }: { item: Appointment }) {
+  const number = queueText(item);
+  if (!number) return null;
+  const waiting = item.status === "pending" || item.status === "awaiting_payment";
+  const hint = waiting && isUpcoming(item)
+    ? "Số cấp theo lượt đặt. Vui lòng chờ xác nhận lịch trước khi đến khám."
+    : item.status === "confirmed" && item.date >= keyOfDay() && !item.affected && !item.payment?.cancelRequested
+      ? "Đến theo giờ hẹn và đưa số này cho nhân viên tiếp nhận."
+      : "Số thứ tự theo bác sĩ và ngày khám.";
+  return (
+    <View style={[row, { alignSelf:"stretch", flexWrap:"wrap", gap:12, padding:14,
+      borderRadius:16, backgroundColor:"#EFF5FF", borderWidth:1, borderColor:"#D4E3FF" }]}>
+      <View style={{ alignItems:"center", flexGrow:1 }}>
+        <T size={13} bold={700} color={C.deep}>Số thứ tự</T>
+        <T size={34} bold={700} color={C.deep} style={{letterSpacing:1}}>{number}</T>
+      </View>
+      <View style={{ flexBasis:140, flexGrow:3, flexShrink:1 }}>
+        <T size={13} color={C.ink}>{hint}</T>
+      </View>
+    </View>
+  );
+}
 
 function PaymentPanel({item,onChange}:{item:Appointment;onChange:(list:Appointment[])=>void}){
   const api=useApi(),p=item.payment;
@@ -184,6 +208,7 @@ export function AppointmentDetails({
         label={appointmentLabel(item)}
         dot
       />
+      <QueueTicket item={item}/>
       <Info
         icon={CalendarDays}
         text={dayLong(item.date) + " · " + dayText(item.date, true)}
@@ -388,11 +413,12 @@ export function Booking({
       }}
     >
       {done ? (
-        <View style={{ alignItems: "center", gap: 14, padding: 12 }}>
+        <View style={{ alignItems: "center", gap: 12, paddingVertical: 6 }}>
           <CheckCircle2 size={48} color={C.green}/>
           <T size={18} bold={700}>
             {appointmentLabel(done)}
           </T>
+          <QueueTicket item={done}/>
           <T color={C.muted} style={{ textAlign: "center" }}>
             {patientName} khám với {d.title}
             . {d.name} lúc {done.time}, ngày {dayText(done.date, true)} tại{" "}

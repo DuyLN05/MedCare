@@ -7,6 +7,16 @@ async function readBody(req,limit=24000) {
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
+// Tickets belong to one doctor's calendar day. Keep earlier issues so moving or
+// cancelling a visit never hands its number to a different patient.
+const issueTicket = `
+  INSERT INTO appointment_queue(appointment,doctor,date,queueNumber)
+  VALUES(NEW.id,NEW.doctor,NEW.date,(
+    SELECT coalesce(max(queueNumber),0)+1 FROM appointment_queue
+    WHERE doctor=NEW.doctor AND date=NEW.date
+  ))
+  ON CONFLICT(appointment,doctor,date) DO NOTHING;`;
+
 function clinic(db,{times,dateKey,validDate,periods,official,coverage}){
  db.exec(`CREATE TABLE IF NOT EXISTS agreed_work_periods(doctor TEXT NOT NULL, weekday INTEGER NOT NULL CHECK(weekday BETWEEN 0 AND 6),
     first_slot TEXT NOT NULL, last_slot TEXT NOT NULL, PRIMARY KEY(doctor,weekday,first_slot));
@@ -55,6 +65,23 @@ function clinic(db,{times,dateKey,validDate,periods,official,coverage}){
        ORDER BY first.rowid LIMIT 1) AS threadId
     FROM appointments a;
   BEGIN IMMEDIATE;
+  CREATE TABLE IF NOT EXISTS appointment_queue(
+    appointment TEXT NOT NULL REFERENCES appointments(id) ON DELETE CASCADE,
+    doctor TEXT NOT NULL, date TEXT NOT NULL, queueNumber INTEGER NOT NULL CHECK(queueNumber>0),
+    PRIMARY KEY(appointment,doctor,date), UNIQUE(doctor,date,queueNumber));
+  CREATE TRIGGER IF NOT EXISTS queue_on_booking AFTER INSERT ON appointments
+    BEGIN ${issueTicket} END;
+  CREATE TRIGGER IF NOT EXISTS queue_on_reschedule AFTER UPDATE OF doctor,date ON appointments
+    WHEN OLD.doctor<>NEW.doctor OR OLD.date<>NEW.date
+    BEGIN ${issueTicket} END;
+  -- Assign existing visits once in original insertion order, after any issued numbers.
+  INSERT INTO appointment_queue(appointment,doctor,date,queueNumber)
+    SELECT a.id,a.doctor,a.date,
+      coalesce((SELECT max(q.queueNumber) FROM appointment_queue q
+        WHERE q.doctor=a.doctor AND q.date=a.date),0)
+      + row_number() OVER (PARTITION BY a.doctor,a.date ORDER BY a.rowid)
+    FROM appointments a WHERE NOT EXISTS (
+      SELECT 1 FROM appointment_queue q WHERE q.appointment=a.id AND q.doctor=a.doctor AND q.date=a.date);
   DROP VIEW IF EXISTS appointment_chat_access;
   CREATE VIEW appointment_chat_access AS
     SELECT a.id, a.owner, a.doctor, EXISTS (
@@ -63,13 +90,16 @@ function clinic(db,{times,dateKey,validDate,periods,official,coverage}){
         AND (visit.status IN ('awaiting_payment','pending','confirmed','in_progress') OR
           EXISTS (SELECT 1 FROM visit_results result WHERE result.appointment=visit.id))
     ) AS canChat FROM appointments a;
-  COMMIT;
-  CREATE VIEW IF NOT EXISTS clinic_visits AS SELECT a.id,a.owner,a.doctor,a.date,a.time,a.member,
+  DROP VIEW IF EXISTS clinic_visits;
+  CREATE VIEW clinic_visits AS SELECT a.id,a.owner,a.doctor,a.date,a.time,a.member,
+    CASE WHEN a.status NOT IN ('cancelled','declined','absent') THEN q.queueNumber END AS queueNumber,
     CASE WHEN r.appointment IS NOT NULL THEN 'completed' ELSE a.status END AS status,
     COALESCE(p.name,CASE WHEN a.member='self' THEN u.name END,CASE WHEN a.member='self' THEN 'Người khám trên thiết bị' ELSE 'Thành viên gia đình' END) AS patientName
     FROM appointments a LEFT JOIN appointment_people p ON p.appointment=a.id
-    LEFT JOIN accounts u ON u.id=a.owner LEFT JOIN visit_results r ON r.appointment=a.id;`);
- const visitQuery = `SELECT v.id,v.doctor,v.date,v.time,v.status,v.patientName,c.canChat,t.threadId,r.stars,r.comment,n.note`;
+    LEFT JOIN accounts u ON u.id=a.owner LEFT JOIN visit_results r ON r.appointment=a.id
+    LEFT JOIN appointment_queue q ON q.appointment=a.id AND q.doctor=a.doctor AND q.date=a.date;
+  COMMIT;`);
+ const visitQuery = `SELECT v.id,v.doctor,v.date,v.time,v.queueNumber,v.status,v.patientName,c.canChat,t.threadId,r.stars,r.comment,n.note`;
  const visitTables = ` FROM clinic_visits v JOIN appointment_chat_access c ON c.id=v.id
    JOIN chat_threads t ON t.id=v.id
    LEFT JOIN appointment_notes n ON n.appointment=v.id

@@ -8,6 +8,7 @@ function preparePaymentDemo(){
   const db=new DatabaseSync(localDatabasePath());
   const api=createApi(db);
   try{
+    if(process.env.MEDCARE_SEED_DEMO_SHIFTS==="0")return;
     db.exec("BEGIN IMMEDIATE");
     const shift=db.prepare("INSERT OR IGNORE INTO agreed_work_periods VALUES('chau',?,'08:00','16:00')");
     for(let day=0;day<7;day++)shift.run(day);

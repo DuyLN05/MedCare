@@ -50,6 +50,7 @@ test("Shared slots, private appointments, retries and cancellation", async (t) =
     other = owner === a ? b : a;
   const list = await (await call(owner, "appointments")).json(),
     booked = list.find((row) => row.doctor === "anh");
+  assert.equal(booked.queueNumber, 1);
   await t.test(
     "same request is idempotent and a member cannot double-book",
     async () => {
@@ -79,6 +80,7 @@ test("Shared slots, private appointments, retries and cancellation", async (t) =
     assert.equal(matches.length, 1);
     assert.equal(matches[0].id, booked.id);
     assert.equal(matches[0].status, "pending");
+    assert.equal(matches[0].queueNumber, booked.queueNumber);
   });
   await t.test(
     "availability reflects cancellation and sessions isolate records",
@@ -103,15 +105,27 @@ test("Shared slots, private appointments, retries and cancellation", async (t) =
         200,
       );
       assert.equal(await available(), true);
-      assert.equal(
-        (
-          await call(other, "appointments", "POST", {
-            ...body,
-            request: "request-after-cancel",
-          })
-        ).status,
-        201,
-      );
+      assert.equal((await (await call(owner,"appointments")).json())[0].queueNumber,null);
+      const rebooked = await call(other, "appointments", "POST", {
+        ...body,
+        request: "request-after-cancel",
+      });
+      assert.equal(rebooked.status,201);
+      assert.equal((await rebooked.json())[0].queueNumber,2);
     },
   );
+  await t.test("numbers are issued by doctor and day, regardless of slot or client input",async()=>{
+    async function book(token,request,options) {
+      const response=await call(token,"appointments","POST",{...body,...options,request,queueNumber:999});
+      assert.equal(response.status,201);
+      return (await response.json()).find(row=>row.request===request).queueNumber;
+    }
+    const numbers=await Promise.all([
+      book(owner,"earlier-slot",{time:"08:00"}),
+      book(other,"later-slot",{time:"09:30"}),
+    ]);
+    assert.deepEqual(numbers.sort(),[3,4]);
+    assert.equal(await book(owner,"other-doctor",{doctor:"nam"}),1);
+    assert.equal(await book(owner,"other-date",{date:dateKey(4)}),1);
+  });
 });

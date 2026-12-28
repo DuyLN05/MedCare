@@ -40,7 +40,7 @@ test("doctor registers, assistant publishes and administrator limits the shift",
   assert.ok(await doctor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   const assistant=await login("troly@example.test","troly1234");
   await button(assistant,"Duyệt lịch làm việc").click();
-  await button(assistant,"Nghỉ và đổi ca").click();
+  await button(assistant,"Thay đổi ca").click();
   await assistant.getByText("Không có yêu cầu trong bộ lọc này.",{exact:true}).waitFor();
   await button(assistant,"Đăng ký ca").click();
   await button(assistant,"Duyệt ca").click();

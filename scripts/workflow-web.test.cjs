@@ -26,7 +26,7 @@ test("patient request, assistant proposal, physician result and patient vault",{
     await page.goto(url);
     await page.getByLabel("Email hoặc số điện thoại",{exact:true}).fill(email);
     await page.getByLabel("Mật khẩu",{exact:true}).fill(password);
-    await button(page,"Đăng nhập").click();
+    await button(page,/^(Đăng nhập|Login)$/).click();
     return page;
   }
   const patient=await login("benhnhan@example.test","benhnhan123");
@@ -44,8 +44,17 @@ test("patient request, assistant proposal, physician result and patient vault",{
   assert.ok(submitBounds && submitBounds.y>=0 && submitBounds.y+submitBounds.height<=740);
   await button(patient,"08:00").click();
   await button(patient,"Gửi yêu cầu đặt lịch").click();
+  await patient.getByText("Số thứ tự",{exact:true}).waitFor();
+  await patient.getByText("001",{exact:true}).waitFor();
+  if(process.env.MEDCARE_CALENDAR_PREVIEW)await patient.screenshot({animations:"disabled",path:join(process.env.MEDCARE_CALENDAR_PREVIEW,"ticket.png")});
   await button(patient,"Xem lịch hẹn của tôi").click();
+  await patient.getByText("STT 001",{exact:true}).waitFor();
+  await patient.getByRole("button",{name:/Nguyễn Hoàng Gia.*Số thứ tự 001/}).click();
+  await patient.getByText("001",{exact:true}).waitFor();
+  await button(patient,"Đóng").click();
   const assistant=await login("troly@example.test","troly1234");
+  await assistant.getByLabel("Tìm lịch hẹn",{exact:true}).fill("STT 001");
+  await assistant.getByText("STT 001",{exact:true}).waitFor();
   await assistant.getByLabel("Tìm lịch hẹn",{exact:true}).fill("khong co benh nhan nay");
   await button(assistant,"Xóa tìm kiếm").click();
   await button(assistant,"Xác nhận lịch").click();
@@ -54,10 +63,22 @@ test("patient request, assistant proposal, physician result and patient vault",{
   await button(returningPatient,"Mở thanh toán mô phỏng").click();
   await button(returningPatient,"Thanh toán thành công (Demo)").click();
   await returningPatient.getByText("Thanh toán thành công",{exact:true}).waitFor();
+  await returningPatient.getByText("001",{exact:true}).waitFor();
   await button(returningPatient,"Đóng").click();
   await returningPatient.reload();
   await returningPatient.getByText("Kết quả thanh toán mô phỏng",{exact:true}).waitFor();
   await button(returningPatient,"Đã đọc").click();
+  await returningPatient.clock.setFixedTime(new Date("2026-12-07T08:05:00+07:00"));
+  await returningPatient.reload();
+  await returningPatient.getByText("STT 001",{exact:true}).waitFor();
+  await button(returningPatient,"Trang chủ").click();
+  await returningPatient.getByText("Số thứ tự 001",{exact:true}).waitFor();
+  const ticketBounds=await returningPatient.getByText("Số thứ tự 001",{exact:true}).boundingBox();
+  assert.ok(ticketBounds && ticketBounds.y>=0 && ticketBounds.y+ticketBounds.height<=844);
+  if(process.env.MEDCARE_CALENDAR_PREVIEW)await returningPatient.screenshot({animations:"disabled",path:join(process.env.MEDCARE_CALENDAR_PREVIEW,"today.png")});
+  await button(returningPatient,"Xem chi tiết lịch hẹn").click();
+  await returningPatient.getByText("001",{exact:true}).waitFor();
+  if(process.env.MEDCARE_CALENDAR_PREVIEW)await returningPatient.screenshot({animations:"disabled",path:join(process.env.MEDCARE_CALENDAR_PREVIEW,"confirmed.png")});
   await returningPatient.close();
   const fixtureDb=new (require("node:sqlite").DatabaseSync)(join(dataDir,"booking.sqlite"));
   try {
@@ -133,6 +154,7 @@ test("patient request, assistant proposal, physician result and patient vault",{
   await doctor.getByText("Chưa có lịch hẹn",{exact:true}).waitFor();
   await button(doctor,"Hôm nay").click();
   await doctor.getByRole("button",{name:/08:30 · Bệnh nhân thử nghiệm/}).waitFor();
+  await doctor.getByText("STT 001",{exact:true}).waitFor();
   await doctor.getByText("1 lịch hẹn",{exact:true}).waitFor();
   assert.equal(await doctor.getByText("Đã hủy",{exact:true}).count(),0);
   await button(doctor,"Danh sách").click();

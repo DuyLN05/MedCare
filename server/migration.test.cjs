@@ -28,6 +28,8 @@ test("upgrade preserves historical results, unexamined bookings and repeated dem
     db.prepare("INSERT OR IGNORE INTO accounts VALUES('demo','benhnhan@example.test','Bệnh nhân','','')").run();
     seedVisits(db);
     assert.deepEqual(db.prepare("SELECT status FROM clinic_visits WHERE id IN ('exam','old') ORDER BY id").all().map(v=>v.status),["completed","confirmed"]);
+    assert.deepEqual(db.prepare("SELECT id,queueNumber FROM clinic_visits WHERE date='2025-10-01' ORDER BY queueNumber").all()
+      .map(v=>[v.id,v.queueNumber]),[["old",1],["arrival",2],["exam",3]]);
     assert.equal(db.prepare("SELECT prescription FROM visit_results WHERE appointment='exam'").get().prescription,"Đơn thuốc cũ");
     assert.equal(db.prepare("SELECT status FROM appointments WHERE id=\'arrival\'").get().status,"confirmed");
     assert.equal(db.prepare("SELECT count(*) AS n FROM appointments").get().n,9);

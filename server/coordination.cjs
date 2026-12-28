@@ -77,7 +77,7 @@ function coordination(db,{dateKey,validDate,practice,periods,payment,directory})
       fail(409,"Giờ đề xuất không còn trống. Lịch cũ được giữ nguyên. Vui lòng chọn giờ khác.");
   }
   function dashboard(doctor,date) {
-    const visits=db.prepare(`SELECT v.id,v.patientName,v.status,v.doctor,v.date,v.time,u.email AS contact,
+    const visits=db.prepare(`SELECT v.id,v.patientName,v.status,v.doctor,v.date,v.time,v.queueNumber,u.email AS contact,
       EXISTS(SELECT 1 FROM closed_hours h WHERE h.doctor=v.doctor AND h.date=v.date AND h.time=v.time) AS closed
       FROM clinic_visits v LEFT JOIN accounts u ON u.id=v.owner WHERE v.doctor=? ORDER BY v.date,v.time`).all(doctor);
     return {visits:visits.map(v=>({...v,payment:payment.info(v),...practice.impact(v),proposal:pending.get(v.id),lastResponse:lastResponse.get(v.id),canAbsent:v.status==="confirmed" && start(v.date,v.time)+absenceDelay<=Date.now()})),

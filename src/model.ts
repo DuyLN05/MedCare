@@ -13,6 +13,8 @@ export type Member = {
   year: string;
 };
 export type Appointment = {
+  // Older cached appointments may not have a ticket yet.
+  queueNumber?: number | null;
   payment?:{
     simulated:boolean;deposit:boolean;ref:string;amount:number;state:string;expires:number;
     reviewHours?:number;insured:boolean;cancelRequested:boolean;refundAmount:number;
@@ -37,7 +39,10 @@ export type Appointment = {
   status: "awaiting_payment" | "pending" | "confirmed" | "cancelled" | "completed" | "declined" | "in_progress" | "absent";
   patientName?:string;
 };
-export type DoctorVisit=Pick<Appointment,"id"|"doctor"|"date"|"time"|"status"|"canChat"|"threadId"|"stars"|"comment"|"note">&{patientName:string;doctorNote?:string|null};
+export type DoctorVisit=Pick<Appointment,"id"|"doctor"|"date"|"time"|"queueNumber"|"status"|"canChat"|"threadId"|"stars"|"comment"|"note">&{patientName:string;doctorNote?:string|null};
+export function queueText(visit: Pick<Appointment, "queueNumber">) {
+  return visit.queueNumber ? String(visit.queueNumber).padStart(3, "0") : "";
+}
 export type WorkingHour={time:string;busy?:boolean;state:"open"|"closed"|"booked";past:boolean};
 export type PrescriptionLine={id:string;name:string;strength:string;unit:string;quantity:number;dose:number;frequency:number;note:string};
 export type VisitResult={summary:string;prescription:string;items?:PrescriptionLine[]};
@@ -91,6 +96,11 @@ export function isUpcoming(a: Pick<Appointment, "status" | "date" | "time">) {
     (a.status === "awaiting_payment" || a.status === "confirmed" || a.status === "pending") &&
     Date.parse(a.date + "T" + a.time + ":00+07:00") > Date.now()
   );
+}
+// A patient can still be waiting at the clinic after the scheduled time.
+// Keep the ticket easy to reach without extending the cancellation window.
+export function isScheduled(a: Pick<Appointment, "status" | "date" | "time">) {
+  return isUpcoming(a) || (a.status === "confirmed" && a.date === keyOfDay());
 }
 export const paymentLabels:Record<string,string>={due:"Chưa thanh toán",processing:"Đang xử lý",paid:"Thanh toán thành công",failed:"Thanh toán thất bại",expired:"Hết hạn thanh toán",cancelled:"Đã hủy thanh toán",refund_pending:"Đang hoàn tiền",refunded:"Đã hoàn tiền"};
 export const money=(amount:number)=>amount.toLocaleString("vi-VN")+" ₫";

@@ -10,7 +10,7 @@ import {CalendarDays,Printer,Clock3,MessageCircle,MessageSquareText,NotebookPen,
 import {useAccount} from "./session";
 import {useApi} from "./api";
 import {AppointmentChat,FloatingChat,chatVisitTime} from "./chat";
-import {appointmentLabel,dayText,Doctor,DoctorVisit,doctors as catalog,keyOfDay,VisitResult} from "./model";
+import {appointmentLabel,dayText,Doctor,DoctorVisit,doctors as catalog,keyOfDay,queueText,VisitResult} from "./model";
 import {Avatar,Badge,Brand,Button,C,Chip,Dialog,Field,Problem,ReadingControl,T,Tap,panel,row} from "./ui";
 import {useReading} from "./reading";
 
@@ -151,6 +151,7 @@ function VisitDialog({visit,onClose,onSaved}:{visit:DoctorVisit;onClose:()=>void
        <View style={{flex:1,minWidth:0,gap:4}}><T heading bold={700} size={23}>{visit.patientName}</T><VisitBadge visit={visit}/></View>
      </View>
      <View style={[row,{gap:16,flexWrap:"wrap",borderTopWidth:1,borderColor:"#D2E5DD",paddingTop:10}]}>
+       {!!visit.queueNumber && <T bold={700} color={teal}>STT {queueText(visit)}</T>}
        <View style={[row,{gap:6}]}><Clock3 size={16} color={teal}/><T size={15} bold={700}>{visit.time}</T></View>
        <View style={[row,{gap:6}]}><CalendarDays size={16} color={teal}/><T size={15}>{dayText(visit.date,true)}</T></View>
      </View>
